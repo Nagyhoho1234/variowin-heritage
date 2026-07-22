@@ -107,3 +107,5 @@ Execution mode: sequential (3 tasks, shared files), verified on BOTH Windows and
 - Task 1: complete (commit f6406d4, GEOS wired). Proactive fix: vw_geometry needed GEOS::geos_c
   not GEOS::geos (same issue the smoke test hit) -- fixed and verified on both platforms before
   Task 2 could hit the same link failure. 20/20 passing on Windows AND Linux.
+- Task 2: complete (commit 1578e43, declusterPolygon via GEOS, flagship square-corners test
+  passed exactly on both platforms with no tolerance adjustment). 21/21 passing both platforms.
