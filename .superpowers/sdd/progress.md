@@ -167,3 +167,11 @@ Execution mode: sequential (2 tasks), verified on BOTH Windows and Linux per tas
 ## Known follow-up (not yet actioned): LM solver may falsely report convergence in a specific
 ## edge case (nugget at degenerate floor + badly-wrong large-magnitude sill guess). Worth a
 ## dedicated investigation in a future auto-fit refinement pass.
+
+# Plan 9: GDAL Modern I/O — Progress Ledger
+
+Plan: docs/superpowers/plans/2026-07-22-variowin-reborn-gdal-io.md
+Fable review: NO-GO -> fixed (CSV KEEP_GEOM_COLUMNS=NO needed, X/Y columns were leaking into
+attribute list causing silent wrong-value-column selection) -> geotransform math independently
+symbolically verified as an exact round-trip identity, no drift
+Execution mode: sequential (3 tasks), verified on BOTH Windows and Linux per task
