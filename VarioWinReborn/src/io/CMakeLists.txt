@@ -1,0 +1,2 @@
+# VarioWinReborn/src/io/CMakeLists.txt
+add_subdirectory(legacy)

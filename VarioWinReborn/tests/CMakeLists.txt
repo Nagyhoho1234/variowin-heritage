@@ -11,3 +11,12 @@ if(WIN32)
     get_filename_component(_qt_bin_dir "${_qt_core_location}" DIRECTORY)
     set_tests_properties(SmokeTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
 endif()
+
+add_executable(test_geoeas_reader test_geoeas_reader.cpp)
+target_link_libraries(test_geoeas_reader PRIVATE vw_io_legacy Qt6::Test)
+add_test(NAME GeoEasReaderTest COMMAND test_geoeas_reader
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+
+if(WIN32)
+    set_tests_properties(GeoEasReaderTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
+endif()
