@@ -2,7 +2,8 @@
 add_library(vw_types STATIC
     src/dataset.cpp
     src/grid2d.cpp
-    # additional sources added by Tasks 4-5
+    src/experimental_variogram.cpp
+    # additional sources added by Task 5
 )
 target_include_directories(vw_types PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
