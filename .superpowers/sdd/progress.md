@@ -23,3 +23,14 @@ Fable review: passed (2 fixes applied, commit ec3fd34)
   clean build + full ground-truth test suite passing against the plan's exact specified
   values); flagging this deviation from the skill's normal per-task review gate rather than
   silently omitting it.
+
+## Wave 3 complete (merged, integration-verified)
+- Task 7 (cell declustering): commit 1ecbcbf, merged 35fb689
+- Task 8 (experimental variogram, calibrated lagSpacing=8400.0, exact 11/11 pair-count match
+  both directions): commit db9cb26, merged (Task 8 merge commit)
+- Task 9 (GSLIB export): commit d41270d, merged b508fda
+- Task 10 (Surfer .GRD I/O): commit f14c03c, merged 47dd421
+- Full clean rebuild + ctest: 10/10 passed (all tasks 1-10)
+
+## Plan status: all 10 tasks complete and integration-verified. Proceeding to final
+## whole-branch review before reporting done.
