@@ -175,3 +175,4 @@ Fable review: NO-GO -> fixed (CSV KEEP_GEOM_COLUMNS=NO needed, X/Y columns were 
 attribute list causing silent wrong-value-column selection) -> geotransform math independently
 symbolically verified as an exact round-trip identity, no drift
 Execution mode: sequential (3 tasks), verified on BOTH Windows and Linux per task
+- Task 1: complete (commit 7463912, GDAL wired). 24/24 passing on both Windows and Linux.
