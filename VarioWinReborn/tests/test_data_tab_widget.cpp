@@ -64,6 +64,27 @@ private slots:
         QVERIFY(statsLabel != nullptr);
         QVERIFY(!statsLabel->text().isEmpty());
     }
+
+    void polygonalMethodCallsProjectDeclusterPolygon() {
+        Project project;
+        DataTabWidget widget(&project);
+        widget.openFile("fixtures/GOSSAN.DAT");
+        widget.findChild<QComboBox*>("xColumnCombo")->setCurrentIndex(1);
+        widget.findChild<QComboBox*>("yColumnCombo")->setCurrentIndex(2);
+        widget.findChild<QComboBox*>("valueColumnCombo")->setCurrentIndex(5);
+        widget.confirmLoad();
+
+        auto* methodCombo = widget.findChild<QComboBox*>("declusterMethodCombo");
+        QVERIFY(methodCombo != nullptr);
+        methodCombo->setCurrentIndex(1); // "Polygonal"
+
+        widget.runDeclustering();
+
+        // Polygonal declustering has no CellDeclusterResult -- confirm via
+        // the effect (weights actually changed) rather than that struct.
+        QVERIFY(project.dataset()->points()[0].weight != 1.0 ||
+                project.dataset()->points()[1].weight != 1.0);
+    }
 };
 
 QTEST_MAIN(TestDataTabWidget)

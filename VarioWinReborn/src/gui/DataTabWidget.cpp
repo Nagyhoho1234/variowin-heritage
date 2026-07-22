@@ -82,6 +82,10 @@ DataTabWidget::DataTabWidget(Project* project, QWidget* parent)
     tableView_->setObjectName("dataTableView");
     tableView_->setModel(new DatasetTableModel(tableView_));
 
+    declusterMethodCombo_ = new QComboBox(this);
+    declusterMethodCombo_->setObjectName("declusterMethodCombo");
+    declusterMethodCombo_->addItems({"Cell", "Polygonal"});
+
     numCellSizesSpin_ = new QSpinBox(this);
     numCellSizesSpin_->setObjectName("numCellSizesSpin");
     numCellSizesSpin_->setRange(1, 100);
@@ -112,6 +116,7 @@ DataTabWidget::DataTabWidget(Project* project, QWidget* parent)
     columnForm->addRow("Value column:", valueColumnCombo_);
 
     auto* declusterForm = new QFormLayout;
+    declusterForm->addRow("Method:", declusterMethodCombo_);
     declusterForm->addRow("Number of cell sizes:", numCellSizesSpin_);
     declusterForm->addRow("Min cell size:", minCellSizeSpin_);
     declusterForm->addRow("Max cell size:", maxCellSizeSpin_);
@@ -134,6 +139,14 @@ DataTabWidget::DataTabWidget(Project* project, QWidget* parent)
     connect(browseButton_, &QPushButton::clicked, this, &DataTabWidget::browseForFile);
     connect(confirmButton_, &QPushButton::clicked, this, &DataTabWidget::confirmLoad);
     connect(declusterButton_, &QPushButton::clicked, this, &DataTabWidget::runDeclustering);
+    connect(declusterMethodCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+            [this](int index) {
+                const bool isCell = (index == 0);
+                numCellSizesSpin_->setEnabled(isCell);
+                minCellSizeSpin_->setEnabled(isCell);
+                maxCellSizeSpin_->setEnabled(isCell);
+                numOffsetsSpin_->setEnabled(isCell);
+            });
 }
 
 void DataTabWidget::browseForFile() {
@@ -180,30 +193,36 @@ void DataTabWidget::confirmLoad() {
 }
 
 void DataTabWidget::runDeclustering() {
-    vw::geometry::CellDeclusterParams params;
-    params.numCellSizes = numCellSizesSpin_->value();
-    params.minCellSize = minCellSizeSpin_->value();
-    params.maxCellSize = maxCellSizeSpin_->value();
-    params.numOffsets = numOffsetsSpin_->value();
+    bool ok = false;
+    if (declusterMethodCombo_->currentIndex() == 0) {
+        vw::geometry::CellDeclusterParams params;
+        params.numCellSizes = numCellSizesSpin_->value();
+        params.minCellSize = minCellSizeSpin_->value();
+        params.maxCellSize = maxCellSizeSpin_->value();
+        params.numOffsets = numOffsetsSpin_->value();
+        ok = project_->declusterCell(params);
+    } else {
+        ok = project_->declusterPolygon();
+    }
 
-    if (!project_->declusterCell(params)) {
-        declusterStatsLabel_->setText("Decluster failed: no data loaded.");
+    if (!ok) {
+        declusterStatsLabel_->setText(
+            "Decluster failed: no data loaded, or a computation error occurred.");
         return;
     }
 
-    const auto* result = project_->declusterResult();
     const auto& points = project_->dataset()->points();
-    double naiveSum = 0.0;
+    double naiveSum = 0.0, weightedSum = 0.0, weightSum = 0.0;
     for (const auto& p : points) {
         naiveSum += p.values[0];
+        weightedSum += p.weight * p.values[0];
+        weightSum += p.weight;
     }
     const double naiveMean = points.empty() ? 0.0 : naiveSum / static_cast<double>(points.size());
+    const double weightedMean = (weightSum > 0.0) ? (weightedSum / weightSum) : 0.0;
 
     declusterStatsLabel_->setText(
-        QString("Naive mean: %1  Declustered mean: %2  (cell size %3)")
-            .arg(naiveMean)
-            .arg(result->declusteredMean)
-            .arg(result->bestCellSize));
+        QString("Naive mean: %1  Declustered mean: %2").arg(naiveMean).arg(weightedMean));
 
     refreshTable();
 }

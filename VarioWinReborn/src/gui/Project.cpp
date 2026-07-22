@@ -1,6 +1,7 @@
 // VarioWinReborn/src/gui/Project.cpp
 #include "Project.hpp"
 
+#include "vw/geometry/polygon_declustering.hpp"
 #include "vw/io/legacy/geoeas_reader.hpp"
 
 Project::Project(QObject* parent) : QObject(parent) {}
@@ -45,6 +46,28 @@ bool Project::declusterCell(const vw::geometry::CellDeclusterParams& params) {
     auto result = vw::geometry::declusterCell(*dataset_, 0, params);
     dataset_->setWeights(result.weights);
     declusterResult_ = std::move(result);
+    variogram_.reset();
+
+    emit datasetChanged();
+    emit declusterChanged();
+    emit variogramChanged();
+    return true;
+}
+
+bool Project::declusterPolygon() {
+    if (!dataset_) {
+        return false;
+    }
+
+    std::vector<double> weights;
+    try {
+        weights = vw::geometry::declusterPolygon(*dataset_);
+    } catch (const std::exception&) {
+        return false;
+    }
+
+    dataset_->setWeights(weights);
+    declusterResult_.reset(); // cell-specific result is now stale/inapplicable
     variogram_.reset();
 
     emit datasetChanged();

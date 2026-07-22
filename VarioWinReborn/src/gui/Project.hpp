@@ -34,6 +34,12 @@ public:
     // any variogram computed from the previous weighting.
     bool declusterCell(const vw::geometry::CellDeclusterParams& params);
 
+    // Polygonal (Voronoi) declustering. Returns false without effect if
+    // hasDataset() is false, or if vw::geometry::declusterPolygon throws
+    // (e.g. degenerate/duplicate coordinates) -- the exception is caught and
+    // converted to a false return, matching loadGeoEas's error-handling style.
+    bool declusterPolygon();
+
     bool hasDeclusterResult() const { return declusterResult_.has_value(); }
     const vw::geometry::CellDeclusterResult* declusterResult() const {
         return declusterResult_ ? &*declusterResult_ : nullptr;

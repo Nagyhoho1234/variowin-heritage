@@ -66,6 +66,28 @@ private slots:
         QCOMPARE(spy.count(), 1);
     }
 
+    void declusterPolygonRequiresDatasetFirst() {
+        Project project;
+        QVERIFY(!project.declusterPolygon());
+    }
+
+    void declusterPolygonAppliesWeightsAndEmitsSignal() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+
+        QSignalSpy spy(&project, &Project::declusterChanged);
+        const bool ok = project.declusterPolygon();
+
+        QVERIFY(ok);
+        QCOMPARE(spy.count(), 1);
+        // Weights were actually applied to the dataset (not left at the
+        // default 1.0 for every point) -- at least one weight should differ
+        // from another, since GOSSAN.DAT's 546 points are not on a perfect
+        // symmetric lattice.
+        const auto& pts = project.dataset()->points();
+        QVERIFY(pts[0].weight != pts[1].weight);
+    }
+
     void computeVariogramRequiresDatasetFirst() {
         Project project;
         vw::variogram::ComputeParams params;

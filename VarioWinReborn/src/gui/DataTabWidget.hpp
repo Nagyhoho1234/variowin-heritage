@@ -42,6 +42,7 @@ private:
     QPushButton* confirmButton_;
     QTableView* tableView_;
 
+    QComboBox* declusterMethodCombo_;
     QSpinBox* numCellSizesSpin_;
     QDoubleSpinBox* minCellSizeSpin_;
     QDoubleSpinBox* maxCellSizeSpin_;
