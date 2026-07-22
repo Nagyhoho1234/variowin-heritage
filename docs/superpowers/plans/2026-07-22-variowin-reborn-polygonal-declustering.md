@@ -358,9 +358,13 @@ std::vector<double> declusterPolygon(const Dataset& dataset) {
     g_lastGeosError.clear();
 
     std::vector<double> weights(n, 0.0);
+    // Declared outside the try block (not just inside it) so the catch
+    // block below can still destroy whichever site points were created
+    // before an exception was thrown -- a vector of null pointers is a safe
+    // starting state either way.
+    std::vector<GEOSGeometry*> sitePoints(n, nullptr);
 
     try {
-        std::vector<GEOSGeometry*> sitePoints(n);
         for (std::size_t i = 0; i < n; ++i) {
             GEOSCoordSequence* seq = GEOSCoordSeq_create_r(ctx, 1, 2);
             if (!seq) throwGeosError("failed to create coordinate sequence");
@@ -433,6 +437,12 @@ std::vector<double> declusterPolygon(const Dataset& dataset) {
             weights[i] = (areas[i] / sumAreas) * static_cast<double>(n);
         }
     } catch (...) {
+        // GEOS_finish_r frees the context, not any still-live geometries --
+        // on this path sitePoints[] weren't destroyed yet (that only happens
+        // on the success path above), so free them here too.
+        for (std::size_t i = 0; i < sitePoints.size(); ++i) {
+            if (sitePoints[i]) GEOSGeom_destroy_r(ctx, sitePoints[i]);
+        }
         GEOS_finish_r(ctx);
         throw;
     }
