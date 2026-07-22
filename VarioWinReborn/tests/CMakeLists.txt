@@ -180,3 +180,11 @@ if(WIN32)
     set_tests_properties(GridTabWidgetTest PROPERTIES
         ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH};QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORM_PLUGIN_PATH=${_qt_plugin_dir}/platforms;QT_PLUGIN_PATH=${_qt_plugin_dir}")
 endif()
+
+add_executable(test_geos_smoke test_geos_smoke.cpp)
+target_link_libraries(test_geos_smoke PRIVATE GEOS::geos_c Qt6::Test)
+add_test(NAME GeosSmokeTest COMMAND test_geos_smoke)
+
+if(WIN32)
+    set_tests_properties(GeosSmokeTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
+endif()

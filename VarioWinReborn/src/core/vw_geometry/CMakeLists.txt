@@ -5,4 +5,4 @@ add_library(vw_geometry STATIC
 target_include_directories(vw_geometry PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
-target_link_libraries(vw_geometry PUBLIC vw_types)
+target_link_libraries(vw_geometry PUBLIC vw_types GEOS::geos)
