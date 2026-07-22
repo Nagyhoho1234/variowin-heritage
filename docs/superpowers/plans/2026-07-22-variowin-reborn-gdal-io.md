@@ -199,15 +199,17 @@ private slots:
         QVERIFY(qAbs(table.points[0].y - 0.0) < 1e-9);
         QVERIFY(qAbs(table.points[1].x - 10.0) < 1e-9);
 
-        // "value" should be present as a non-geometry attribute.
-        bool foundValueField = false;
-        for (const auto& [name, val] : table.points[0].attributes) {
-            if (name == "value") {
-                foundValueField = true;
-                QVERIFY(qAbs(val - 10.5) < 1e-9);
-            }
-        }
-        QVERIFY(foundValueField);
+        // "value" must be the ONLY attribute field -- X/Y must NOT leak
+        // through as ordinary attributes alongside the geometry (that would
+        // silently break "first attribute = the value column" callers like
+        // Project::loadVectorFile). This is the exact bug an external review
+        // caught: without KEEP_GEOM_COLUMNS=NO, fieldNames would be
+        // [X, Y, value] instead of just [value].
+        QCOMPARE(table.fieldNames.size(), std::size_t(1));
+        QCOMPARE(QString::fromStdString(table.fieldNames[0]), QString("value"));
+        QCOMPARE(table.points[0].attributes.size(), std::size_t(1));
+        QCOMPARE(QString::fromStdString(table.points[0].attributes[0].first), QString("value"));
+        QVERIFY(qAbs(table.points[0].attributes[0].second - 10.5) < 1e-9);
     }
 
     void readsGeoPackageWrittenByGdalItself() {
@@ -326,8 +328,19 @@ void ensureGdalRegistered() {
 VectorTable readVectorPoints(const std::string& path) {
     ensureGdalRegistered();
 
+    // KEEP_GEOM_COLUMNS=NO: the OGR CSV driver's default is YES, which keeps
+    // the auto-detected X/Y (or Longitude/Latitude) columns as ordinary
+    // attribute fields IN ADDITION TO synthesizing point geometry from them.
+    // Without this, readGeoEas's caller (Project::loadVectorFile, which picks
+    // the *first* attribute field as the value column) would silently pick
+    // up the X coordinate as the "value" for any CSV loaded this way -- a
+    // real bug an external review caught before this code was ever run.
+    // Other drivers (Shapefile, GeoPackage) ignore this option; it's a no-op
+    // for them since they don't duplicate geometry into attribute fields.
+    const char* openOptions[] = {"KEEP_GEOM_COLUMNS=NO", nullptr};
     GDALDataset* dataset = static_cast<GDALDataset*>(
-        GDALOpenEx(path.c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
+        GDALOpenEx(path.c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, openOptions,
+                   nullptr));
     if (!dataset) {
         throw std::runtime_error("readVectorPoints: could not open file: " + path);
     }
@@ -694,8 +707,10 @@ Add to `VarioWinReborn/src/gui/Project.hpp`, near `loadGeoEas`:
     // or CSV with auto-detected X/Y columns). The value column is the first
     // non-geometry attribute field found (no manual field picker in this
     // version). Returns false (and fills errorMessage if non-null) on
-    // failure; on success, behaves like loadGeoEas -- replaces the dataset,
-    // clears decluster/variogram/model state.
+    // failure; on success, behaves exactly like loadGeoEas -- replaces the
+    // dataset, resets declusterResult_/variogram_ (NOT model_ -- loadGeoEas
+    // doesn't touch it either; a user may want to keep the same model shape
+    // across a data reload, per Project.cpp's existing documented rationale).
     bool loadVectorFile(const QString& path, QString* errorMessage = nullptr);
 ```
 
@@ -756,6 +771,10 @@ Add to `VarioWinReborn/tests/test_project.cpp`, inside `TestProject`:
         QVERIFY(ok);
         QVERIFY(project.hasDataset());
         QCOMPARE(project.dataset()->pointCount(), std::size_t(4));
+        // The loaded variable must be "value", not the X coordinate --
+        // regression coverage for the KEEP_GEOM_COLUMNS bug caught in review.
+        QCOMPARE(QString::fromStdString(project.dataset()->variableNames()[0]), QString("value"));
+        QVERIFY(qAbs(project.dataset()->points()[0].values[0] - 10.5) < 1e-9);
     }
 
     void loadVectorFileFailsGracefullyOnBadPath() {
@@ -777,8 +796,9 @@ column-picker step the way GeoEAS loading does, so it doesn't need the
 then `refreshTable()` on success or a status-label error message on failure — read the current
 `DataTabWidget.cpp` first and follow its existing button/status-label conventions.
 
-In `GridTabWidget`, extend the two existing export `QFileDialog::getSaveFileName` filter strings
-(currently `"Images (*.png *.jpg)"`) to also accept `.tif`, and in `exportLoadedGridToImage`/
+In `GridTabWidget`, extend all three existing export `QFileDialog::getSaveFileName` filter
+strings (`browseAndExportLoaded`/`browseAndExportModel`/`browseAndExportExperimental`, currently
+`"Images (*.png *.jpg)"`) to also accept `.tif`, and in `exportLoadedGridToImage`/
 `exportModelGridToImage`/`exportExperimentalGridToImage`, branch on the path's extension: if it
 ends in `.tif`/`.tiff` (case-insensitive), call `vw::io::gdal::writeGeoTiff` instead of
 `renderToImage().save(path)` — read the current `GridTabWidget.cpp` first, since all three
