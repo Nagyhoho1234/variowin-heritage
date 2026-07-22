@@ -342,6 +342,7 @@ private:
 #include <QTableWidget>
 #include <QTextStream>
 #include <QVBoxLayout>
+#include <algorithm>
 
 namespace {
 
@@ -578,10 +579,9 @@ Run:
 cmake --build VarioWinReborn/build --config Debug
 ctest --test-dir VarioWinReborn/build -C Debug --output-on-failure
 ```
-Expected: full suite green, `100% tests passed, 0 tests failed out of 17` (Plan 1's 10 + Plan 2's
-5 + Plan 3's 2: `ModelTabWidgetTest` plus `ProjectTest` gaining 2 new slots — same test count as
-before at the executable level, since Task 1 extended an existing test file rather than adding
-a new one).
+Expected: full suite green, `100% tests passed, 0 tests failed out of 16` (Plan 1's 10 + Plan 2's
+5 + Plan 3's 1 new executable, `ModelTabWidgetTest` — `ProjectTest` gains 2 new slots but stays
+one executable, since Task 1 extended an existing test file rather than adding a new one).
 
 Then launch `VarioWinReborn.exe`, load `GOSSAN.DAT`, compute a variogram in Tab 2, switch to Tab
 3, add a structure, drag the sill/range values, confirm the model curve updates live against the
