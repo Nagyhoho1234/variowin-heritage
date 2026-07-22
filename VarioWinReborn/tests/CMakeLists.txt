@@ -189,6 +189,14 @@ if(WIN32)
     set_tests_properties(PolygonDeclusteringTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
 endif()
 
+add_executable(test_variogram_surface test_variogram_surface.cpp)
+target_link_libraries(test_variogram_surface PRIVATE vw_variogram Qt6::Test)
+add_test(NAME VariogramSurfaceTest COMMAND test_variogram_surface)
+
+if(WIN32)
+    set_tests_properties(VariogramSurfaceTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
+endif()
+
 add_executable(test_geos_smoke test_geos_smoke.cpp)
 target_link_libraries(test_geos_smoke PRIVATE GEOS::geos_c Qt6::Test)
 add_test(NAME GeosSmokeTest COMMAND test_geos_smoke)
