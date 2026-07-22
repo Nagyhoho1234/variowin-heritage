@@ -52,3 +52,11 @@ add_test(NAME GeoEasReaderTest COMMAND test_geoeas_reader
 if(WIN32)
     set_tests_properties(GeoEasReaderTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
 endif()
+
+add_executable(test_gslib_export test_gslib_export.cpp)
+target_link_libraries(test_gslib_export PRIVATE vw_io_gslib Qt6::Test)
+add_test(NAME GslibExportTest COMMAND test_gslib_export)
+
+if(WIN32)
+    set_tests_properties(GslibExportTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
+endif()
