@@ -86,3 +86,4 @@ Execution mode: sequential (4 tasks, shared files)
 - Task 1: complete (commit 7d2adc8, VariogramLagBin extended). 19/19 passing.
 - Task 2: complete (commit d2a974f, all 5 measures computed and validated against X1.VAR,
   Madogram formula confirmed correct on first try, no calibration needed). 19/19 passing.
+- Task 3: complete (commit 989be18, multi-direction + measure selector in Variogram tab). 19/19 passing.
