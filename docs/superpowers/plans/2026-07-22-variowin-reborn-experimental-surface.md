@@ -220,6 +220,7 @@ vw::Grid2D computeVariogramSurface(const Dataset& dataset, int variableIndex,
 // VarioWinReborn/src/core/vw_variogram/src/variogram_surface.cpp
 #include "vw/variogram/variogram_surface.hpp"
 
+#include <cmath>
 #include <stdexcept>
 #include <vector>
 
@@ -227,10 +228,18 @@ namespace vw::variogram {
 
 namespace {
 
-// Returns -1 if h falls outside [-halfExtent, halfExtent) for that axis.
+// Cell centers are at -halfExtent, -halfExtent+cellSize, ..., +halfExtent
+// (node-centered, matching Grid2D's own convention), so each cell covers
+// [center-cellSize/2, center+cellSize/2) -- binning to the NEAREST center
+// needs the +cellSize/2 offset below before flooring; without it, values
+// bin against cell EDGES aligned at -halfExtent instead of cell centers,
+// shifting every result by half a cell (a real bug an external review
+// caught before this code was ever run: verify against the plan's own
+// hand-traced values in Step 1's test before trusting any change here).
+// Returns -1 if h falls outside the grid's extent for that axis.
 int cellIndexForOffset(double h, double halfExtent, double cellSize, int gridSize) {
-    const double t = (h + halfExtent) / cellSize;
-    const int idx = static_cast<int>(t);
+    const double t = (h + halfExtent + cellSize / 2.0) / cellSize;
+    const int idx = static_cast<int>(std::floor(t));
     if (idx < 0 || idx >= gridSize) {
         return -1;
     }
