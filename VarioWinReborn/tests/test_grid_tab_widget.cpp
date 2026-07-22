@@ -71,6 +71,33 @@ private slots:
         GridTabWidget widget(&project);
         QVERIFY(!widget.exportModelGridToImage("unused.png"));
     }
+
+    void computeExperimentalSurfaceRequiresDatasetFirst() {
+        Project project;
+        GridTabWidget widget(&project);
+        QVERIFY(!widget.computeExperimentalSurface());
+    }
+
+    void computeExperimentalSurfacePopulatesView() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+
+        GridTabWidget widget(&project);
+        widget.findChild<QDoubleSpinBox*>("experimentalHalfExtentSpin")->setValue(500.0);
+        widget.findChild<QSpinBox*>("experimentalGridSizeSpin")->setValue(11);
+
+        QVERIFY(widget.computeExperimentalSurface());
+
+        auto* view = widget.findChild<PixelMapWidget*>("experimentalGridView");
+        QVERIFY(view != nullptr);
+        QCOMPARE(view->renderToImage().width(), 11);
+    }
+
+    void exportExperimentalGridToImageWithoutComputingFails() {
+        Project project;
+        GridTabWidget widget(&project);
+        QVERIFY(!widget.exportExperimentalGridToImage("unused.png"));
+    }
 };
 
 QTEST_MAIN(TestGridTabWidget)

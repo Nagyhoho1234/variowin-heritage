@@ -5,6 +5,7 @@
 
 #include "vw/io/legacy/surfer_grd.hpp"
 #include "vw/types/grid_rasterize.hpp"
+#include "vw/variogram/variogram_surface.hpp"
 
 #include <QDoubleSpinBox>
 #include <QFileDialog>
@@ -57,9 +58,36 @@ GridTabWidget::GridTabWidget(Project* project, QWidget* parent)
     modelLayout->addWidget(modelGridView_);
     modelLayout->addWidget(exportModelButton_);
 
+    experimentalHalfExtentSpin_ = new QDoubleSpinBox(this);
+    experimentalHalfExtentSpin_->setObjectName("experimentalHalfExtentSpin");
+    experimentalHalfExtentSpin_->setRange(0.01, 1e9);
+    experimentalHalfExtentSpin_->setValue(100.0);
+
+    experimentalGridSizeSpin_ = new QSpinBox(this);
+    experimentalGridSizeSpin_->setObjectName("experimentalGridSizeSpin");
+    experimentalGridSizeSpin_->setRange(2, 200); // O(n^2) pairs -- keep modest by default
+    experimentalGridSizeSpin_->setValue(21);
+
+    computeExperimentalButton_ = new QPushButton("Compute Experimental Surface", this);
+    exportExperimentalButton_ = new QPushButton("Export Experimental (JPG/PNG)...", this);
+    experimentalGridView_ = new PixelMapWidget(this);
+    experimentalGridView_->setObjectName("experimentalGridView");
+
+    auto* experimentalForm = new QFormLayout;
+    experimentalForm->addRow("Half-extent:", experimentalHalfExtentSpin_);
+    experimentalForm->addRow("Grid size:", experimentalGridSizeSpin_);
+
+    auto* experimentalGroup = new QGroupBox("Experimental Surface (computed)", this);
+    auto* experimentalLayout = new QVBoxLayout(experimentalGroup);
+    experimentalLayout->addLayout(experimentalForm);
+    experimentalLayout->addWidget(computeExperimentalButton_);
+    experimentalLayout->addWidget(experimentalGridView_);
+    experimentalLayout->addWidget(exportExperimentalButton_);
+
     auto* sideBySide = new QHBoxLayout;
     sideBySide->addWidget(loadedGroup);
     sideBySide->addWidget(modelGroup);
+    sideBySide->addWidget(experimentalGroup);
 
     auto* layout = new QVBoxLayout(this);
     layout->addLayout(sideBySide);
@@ -71,11 +99,16 @@ GridTabWidget::GridTabWidget(Project* project, QWidget* parent)
             &GridTabWidget::browseAndExportLoaded);
     connect(exportModelButton_, &QPushButton::clicked, this,
             &GridTabWidget::browseAndExportModel);
+    connect(computeExperimentalButton_, &QPushButton::clicked, this,
+            &GridTabWidget::computeExperimentalSurface);
+    connect(exportExperimentalButton_, &QPushButton::clicked, this,
+            &GridTabWidget::browseAndExportExperimental);
 }
 
 GridTabWidget::~GridTabWidget() {
     loadedGridView_->setGrid(nullptr);
     modelGridView_->setGrid(nullptr);
+    experimentalGridView_->setGrid(nullptr);
 }
 
 bool GridTabWidget::loadGrid(const QString& path) {
@@ -153,5 +186,46 @@ void GridTabWidget::browseAndExportModel() {
         QFileDialog::getSaveFileName(this, "Export Model Surface", {}, "Images (*.png *.jpg)");
     if (!path.isEmpty()) {
         exportModelGridToImage(path);
+    }
+}
+
+bool GridTabWidget::computeExperimentalSurface() {
+    if (!project_->hasDataset()) {
+        statusLabel_->setText("No data to compute a surface from: load data in the Data tab first.");
+        return false;
+    }
+
+    vw::variogram::SurfaceComputeParams params;
+    params.halfExtent = experimentalHalfExtentSpin_->value();
+    params.gridSize = experimentalGridSizeSpin_->value();
+
+    try {
+        experimentalGrid_ = vw::variogram::computeVariogramSurface(*project_->dataset(), 0, params);
+    } catch (const std::exception& e) {
+        statusLabel_->setText("Failed to compute surface: " + QString::fromStdString(e.what()));
+        return false;
+    }
+
+    hasExperimentalGrid_ = true;
+    experimentalGridView_->setGrid(&experimentalGrid_);
+    statusLabel_->setText("Computed experimental surface.");
+    return true;
+}
+
+bool GridTabWidget::exportExperimentalGridToImage(const QString& path) {
+    if (!hasExperimentalGrid_) {
+        statusLabel_->setText("No experimental surface to export: compute one first.");
+        return false;
+    }
+    const bool ok = experimentalGridView_->renderToImage().save(path);
+    statusLabel_->setText(ok ? ("Exported to " + path) : ("Failed to export to " + path));
+    return ok;
+}
+
+void GridTabWidget::browseAndExportExperimental() {
+    const QString path = QFileDialog::getSaveFileName(this, "Export Experimental Surface", {},
+                                                        "Images (*.png *.jpg)");
+    if (!path.isEmpty()) {
+        exportExperimentalGridToImage(path);
     }
 }

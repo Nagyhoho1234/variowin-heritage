@@ -26,11 +26,15 @@ public slots:
     bool showModelSurface();
     bool exportLoadedGridToImage(const QString& path);
     bool exportModelGridToImage(const QString& path);
+    // Requires project_->hasDataset(). Returns false otherwise.
+    bool computeExperimentalSurface();
+    bool exportExperimentalGridToImage(const QString& path);
 
 private slots:
     void browseAndLoadGrid();
     void browseAndExportLoaded();
     void browseAndExportModel();
+    void browseAndExportExperimental();
 
 private:
     Project* project_;
@@ -39,14 +43,21 @@ private:
     bool hasLoadedGrid_ = false;
     vw::Grid2D modelGrid_;
     bool hasModelGrid_ = false;
+    vw::Grid2D experimentalGrid_;
+    bool hasExperimentalGrid_ = false;
 
     PixelMapWidget* loadedGridView_;
     PixelMapWidget* modelGridView_;
+    PixelMapWidget* experimentalGridView_;
     QPushButton* loadButton_;
     QPushButton* showModelButton_;
     QPushButton* exportLoadedButton_;
     QPushButton* exportModelButton_;
     QDoubleSpinBox* halfExtentSpin_;
     QSpinBox* gridSizeSpin_;
+    QDoubleSpinBox* experimentalHalfExtentSpin_;
+    QSpinBox* experimentalGridSizeSpin_;
+    QPushButton* computeExperimentalButton_;
+    QPushButton* exportExperimentalButton_;
     QLabel* statusLabel_;
 };
