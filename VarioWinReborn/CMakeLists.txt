@@ -17,6 +17,7 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 find_package(Qt6 REQUIRED COMPONENTS Core Test)
 
 add_subdirectory(src/core)
+add_subdirectory(src/io)
 
 option(BUILD_TESTS "Build unit tests" ON)
 if(BUILD_TESTS)
