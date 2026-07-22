@@ -40,4 +40,5 @@ private:
     QPushButton* exportButton_;
     QLabel* statusLabel_;
     LineChartWidget* chart_;
+    QTableWidget* fitScoreTable_;
 };

@@ -58,6 +58,11 @@ ModelTabWidget::ModelTabWidget(Project* project, QWidget* parent)
     chart_ = new LineChartWidget(this);
     chart_->setObjectName("modelChart");
 
+    fitScoreTable_ = new QTableWidget(0, 2, this);
+    fitScoreTable_->setObjectName("fitScoreTable");
+    fitScoreTable_->setHorizontalHeaderLabels({"Direction", "Fit Score (lower is better)"});
+    fitScoreTable_->horizontalHeader()->setStretchLastSection(true);
+
     auto* nuggetForm = new QFormLayout;
     nuggetForm->addRow("Nugget:", nuggetSpin_);
 
@@ -72,6 +77,7 @@ ModelTabWidget::ModelTabWidget(Project* project, QWidget* parent)
     layout->addLayout(buttonRow);
     layout->addWidget(statusLabel_);
     layout->addWidget(chart_);
+    layout->addWidget(fitScoreTable_);
 
     connect(nuggetSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
             &ModelTabWidget::rebuildModel);
@@ -171,6 +177,30 @@ void ModelTabWidget::refreshChart() {
     }
 
     chart_->setSeries(series);
+
+    fitScoreTable_->setRowCount(0);
+    if (project_->hasVariogram() && project_->hasModel()) {
+        const auto& directions = project_->variogram()->directions();
+        fitScoreTable_->setRowCount(static_cast<int>(directions.size()));
+        for (std::size_t d = 0; d < directions.size(); ++d) {
+            double weightedSumSq = 0.0;
+            double totalWeight = 0.0;
+            for (const auto& lag : directions[d].lags) {
+                if (lag.pairCount == 0) continue;
+                const double modelValue = project_->model()->evaluate(lag.meanDistance);
+                const double residual = modelValue - lag.variogramValue;
+                weightedSumSq += static_cast<double>(lag.pairCount) * residual * residual;
+                totalWeight += static_cast<double>(lag.pairCount);
+            }
+            const double score = (totalWeight > 0.0) ? (weightedSumSq / totalWeight) : 0.0;
+
+            const int row = static_cast<int>(d);
+            fitScoreTable_->setItem(
+                row, 0,
+                new QTableWidgetItem(QString("Direction %1").arg(directions[d].directionDeg)));
+            fitScoreTable_->setItem(row, 1, new QTableWidgetItem(QString::number(score)));
+        }
+    }
 }
 
 bool ModelTabWidget::exportToGslibFile(const QString& path) {

@@ -85,6 +85,51 @@ private slots:
         ModelTabWidget widget(&project);
         QVERIFY(!widget.exportToGslibFile("unused.par"));
     }
+
+    void fitScoreTableShowsOneRowPerDirection() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        vw::variogram::ComputeParams vparams;
+        vparams.lagSpacing = 300.0;
+        vparams.numLags = 5;
+        vparams.directions = {
+            vw::variogram::DirectionalParams{0.0, 22.5},
+            vw::variogram::DirectionalParams{90.0, 22.5},
+        };
+        QVERIFY(project.computeVariogram(vparams));
+
+        ModelTabWidget widget(&project);
+        widget.addStructure();
+
+        auto* fitTable = widget.findChild<QTableWidget*>("fitScoreTable");
+        QVERIFY(fitTable != nullptr);
+        QCOMPARE(fitTable->rowCount(), 2);
+    }
+
+    void perfectFitScoresNearZero() {
+        // A model that exactly reproduces a single-lag experimental value
+        // should score a fit near zero for that (contrived) case.
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        vw::variogram::ComputeParams vparams;
+        vparams.lagSpacing = 100000.0; // one giant bin covering everything
+        vparams.numLags = 1;
+        vparams.directions = {vw::variogram::DirectionalParams{0.0, 22.5}};
+        QVERIFY(project.computeVariogram(vparams));
+
+        const double experimental =
+            project.variogram()->directions()[0].lags[0].variogramValue;
+
+        ModelTabWidget widget(&project);
+        widget.findChild<QDoubleSpinBox*>("nuggetSpin")->setValue(experimental);
+        widget.addStructure(); // default structure adds sill on top; zero it out below
+        auto* table = widget.findChild<QTableWidget*>("structureTable");
+        qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 1))->setValue(0.0001); // ~0 sill
+
+        auto* fitTable = widget.findChild<QTableWidget*>("fitScoreTable");
+        const double score = fitTable->item(0, 1)->text().toDouble();
+        QVERIFY(score < experimental * 0.01); // much smaller than the raw value scale
+    }
 };
 
 QTEST_MAIN(TestModelTabWidget)
