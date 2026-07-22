@@ -11,3 +11,11 @@ if(WIN32)
     get_filename_component(_qt_bin_dir "${_qt_core_location}" DIRECTORY)
     set_tests_properties(SmokeTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
 endif()
+
+add_executable(test_dataset test_dataset.cpp)
+target_link_libraries(test_dataset PRIVATE vw_types Qt6::Test)
+add_test(NAME DatasetTest COMMAND test_dataset)
+
+if(WIN32)
+    set_tests_properties(DatasetTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
+endif()
