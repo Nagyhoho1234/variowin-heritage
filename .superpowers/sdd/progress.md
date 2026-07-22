@@ -54,3 +54,7 @@ Plan: docs/superpowers/plans/2026-07-22-variowin-reborn-model-tab.md
 Fable review: passed (2 minor fixes applied)
 Execution mode: sequential (2 tasks, shared files)
 - Task 1: complete (commit 18b5bd3, Project extended with model state). 15/15 passing.
+- Task 2: complete (commit eedf042, ModelTabWidget + MainWindow wiring). Plan 3 (Tab 3 Manual
+  Model Fitting) fully complete. Full suite 16/16 passing. Note: dropped "manually launch and
+  click through" verification instruction from subagent dispatches after it caused an orphaned
+  GUI window on the user's desktop -- automated ctest is now the only verification method used.
