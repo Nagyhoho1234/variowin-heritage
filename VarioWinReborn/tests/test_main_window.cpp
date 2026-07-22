@@ -2,6 +2,7 @@
 #include <QtTest>
 #include <QTabWidget>
 #include "DataTabWidget.hpp"
+#include "GridTabWidget.hpp"
 #include "MainWindow.hpp"
 #include "VariogramTabWidget.hpp"
 
@@ -23,7 +24,7 @@ private slots:
         QVERIFY(tabs->isTabEnabled(0));
         QVERIFY(tabs->isTabEnabled(1));
         QVERIFY(tabs->isTabEnabled(2));
-        QVERIFY(!tabs->isTabEnabled(3));
+        QVERIFY(tabs->isTabEnabled(3));
     }
 
     void firstTwoTabsAreTheRealWidgets() {
@@ -31,6 +32,7 @@ private slots:
         auto* tabs = window.findChild<QTabWidget*>("mainTabWidget");
         QVERIFY(qobject_cast<DataTabWidget*>(tabs->widget(0)) != nullptr);
         QVERIFY(qobject_cast<VariogramTabWidget*>(tabs->widget(1)) != nullptr);
+        QVERIFY(qobject_cast<GridTabWidget*>(tabs->widget(3)) != nullptr);
     }
 };
 

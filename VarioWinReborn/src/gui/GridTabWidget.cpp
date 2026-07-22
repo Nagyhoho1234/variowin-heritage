@@ -1,0 +1,147 @@
+// VarioWinReborn/src/gui/GridTabWidget.cpp
+#include "GridTabWidget.hpp"
+#include "PixelMapWidget.hpp"
+#include "Project.hpp"
+
+#include "vw/io/legacy/surfer_grd.hpp"
+#include "vw/types/grid_rasterize.hpp"
+
+#include <QDoubleSpinBox>
+#include <QFileDialog>
+#include <QFormLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QPushButton>
+#include <QSpinBox>
+#include <QVBoxLayout>
+
+GridTabWidget::GridTabWidget(Project* project, QWidget* parent)
+    : QWidget(parent), project_(project) {
+    loadButton_ = new QPushButton("Load .GRD...", this);
+    exportLoadedButton_ = new QPushButton("Export Loaded (JPG/PNG)...", this);
+    loadedGridView_ = new PixelMapWidget(this);
+    loadedGridView_->setObjectName("loadedGridView");
+
+    halfExtentSpin_ = new QDoubleSpinBox(this);
+    halfExtentSpin_->setObjectName("halfExtentSpin");
+    halfExtentSpin_->setRange(0.01, 1e9);
+    halfExtentSpin_->setValue(100.0);
+
+    gridSizeSpin_ = new QSpinBox(this);
+    gridSizeSpin_->setObjectName("gridSizeSpin");
+    gridSizeSpin_->setRange(2, 500);
+    gridSizeSpin_->setValue(21);
+
+    showModelButton_ = new QPushButton("Rasterize Current Model", this);
+    exportModelButton_ = new QPushButton("Export Model (JPG/PNG)...", this);
+    modelGridView_ = new PixelMapWidget(this);
+    modelGridView_->setObjectName("modelGridView");
+
+    statusLabel_ = new QLabel(this);
+
+    auto* loadedGroup = new QGroupBox("Loaded Grid", this);
+    auto* loadedLayout = new QVBoxLayout(loadedGroup);
+    loadedLayout->addWidget(loadButton_);
+    loadedLayout->addWidget(loadedGridView_);
+    loadedLayout->addWidget(exportLoadedButton_);
+
+    auto* modelForm = new QFormLayout;
+    modelForm->addRow("Half-extent:", halfExtentSpin_);
+    modelForm->addRow("Grid size:", gridSizeSpin_);
+
+    auto* modelGroup = new QGroupBox("Modeled Surface", this);
+    auto* modelLayout = new QVBoxLayout(modelGroup);
+    modelLayout->addLayout(modelForm);
+    modelLayout->addWidget(showModelButton_);
+    modelLayout->addWidget(modelGridView_);
+    modelLayout->addWidget(exportModelButton_);
+
+    auto* sideBySide = new QHBoxLayout;
+    sideBySide->addWidget(loadedGroup);
+    sideBySide->addWidget(modelGroup);
+
+    auto* layout = new QVBoxLayout(this);
+    layout->addLayout(sideBySide);
+    layout->addWidget(statusLabel_);
+
+    connect(loadButton_, &QPushButton::clicked, this, &GridTabWidget::browseAndLoadGrid);
+    connect(showModelButton_, &QPushButton::clicked, this, &GridTabWidget::showModelSurface);
+    connect(exportLoadedButton_, &QPushButton::clicked, this,
+            &GridTabWidget::browseAndExportLoaded);
+    connect(exportModelButton_, &QPushButton::clicked, this,
+            &GridTabWidget::browseAndExportModel);
+}
+
+bool GridTabWidget::loadGrid(const QString& path) {
+    try {
+        loadedGrid_ = vw::io::readSurferGrd(path.toStdString());
+    } catch (const std::exception& e) {
+        hasLoadedGrid_ = false;
+        loadedGridView_->setGrid(nullptr);
+        statusLabel_->setText("Failed to load grid: " + QString::fromStdString(e.what()));
+        return false;
+    }
+
+    hasLoadedGrid_ = true;
+    loadedGridView_->setGrid(&loadedGrid_);
+    statusLabel_->setText("Loaded " + path);
+    return true;
+}
+
+bool GridTabWidget::showModelSurface() {
+    if (!project_->hasModel()) {
+        statusLabel_->setText("No model to rasterize: build one in the Model tab first.");
+        return false;
+    }
+
+    modelGrid_ = vw::rasterizeModelToGrid(*project_->model(), halfExtentSpin_->value(),
+                                           gridSizeSpin_->value());
+    hasModelGrid_ = true;
+    modelGridView_->setGrid(&modelGrid_);
+    statusLabel_->setText("Rasterized current model.");
+    return true;
+}
+
+bool GridTabWidget::exportLoadedGridToImage(const QString& path) {
+    if (!hasLoadedGrid_) {
+        statusLabel_->setText("No loaded grid to export.");
+        return false;
+    }
+    const bool ok = loadedGridView_->renderToImage().save(path);
+    statusLabel_->setText(ok ? ("Exported to " + path) : ("Failed to export to " + path));
+    return ok;
+}
+
+bool GridTabWidget::exportModelGridToImage(const QString& path) {
+    if (!hasModelGrid_) {
+        statusLabel_->setText("No model surface to export: rasterize a model first.");
+        return false;
+    }
+    const bool ok = modelGridView_->renderToImage().save(path);
+    statusLabel_->setText(ok ? ("Exported to " + path) : ("Failed to export to " + path));
+    return ok;
+}
+
+void GridTabWidget::browseAndLoadGrid() {
+    const QString path = QFileDialog::getOpenFileName(this, "Load Surfer .GRD File");
+    if (!path.isEmpty()) {
+        loadGrid(path);
+    }
+}
+
+void GridTabWidget::browseAndExportLoaded() {
+    const QString path =
+        QFileDialog::getSaveFileName(this, "Export Loaded Grid", {}, "Images (*.png *.jpg)");
+    if (!path.isEmpty()) {
+        exportLoadedGridToImage(path);
+    }
+}
+
+void GridTabWidget::browseAndExportModel() {
+    const QString path =
+        QFileDialog::getSaveFileName(this, "Export Model Surface", {}, "Images (*.png *.jpg)");
+    if (!path.isEmpty()) {
+        exportModelGridToImage(path);
+    }
+}

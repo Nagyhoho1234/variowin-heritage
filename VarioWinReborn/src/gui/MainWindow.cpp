@@ -1,12 +1,12 @@
 // VarioWinReborn/src/gui/MainWindow.cpp
 #include "MainWindow.hpp"
 #include "DataTabWidget.hpp"
+#include "GridTabWidget.hpp"
 #include "ModelTabWidget.hpp"
 #include "Project.hpp"
 #include "VariogramTabWidget.hpp"
 
 #include <QFileDialog>
-#include <QLabel>
 #include <QStyle>
 #include <QTabWidget>
 #include <QToolBar>
@@ -28,9 +28,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     modelTab_ = new ModelTabWidget(project_, tabs_);
     tabs_->addTab(modelTab_, "Model");
 
-    auto* gridPlaceholder = new QLabel("Grid display — coming in a later plan.", tabs_);
-    tabs_->addTab(gridPlaceholder, "Grid Display");
-    tabs_->setTabEnabled(3, false);
+    gridTab_ = new GridTabWidget(project_, tabs_);
+    tabs_->addTab(gridTab_, "Grid Display");
 
     auto* toolbar = addToolBar("Main");
     toolbar->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);

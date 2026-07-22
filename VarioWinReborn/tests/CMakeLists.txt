@@ -170,3 +170,13 @@ if(WIN32)
     set_tests_properties(PixelMapWidgetTest PROPERTIES
         ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH};QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORM_PLUGIN_PATH=${_qt_plugin_dir}/platforms;QT_PLUGIN_PATH=${_qt_plugin_dir}")
 endif()
+
+add_executable(test_grid_tab_widget test_grid_tab_widget.cpp)
+target_link_libraries(test_grid_tab_widget PRIVATE vw_gui_widgets Qt6::Test)
+add_test(NAME GridTabWidgetTest COMMAND test_grid_tab_widget
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+
+if(WIN32)
+    set_tests_properties(GridTabWidgetTest PROPERTIES
+        ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH};QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORM_PLUGIN_PATH=${_qt_plugin_dir}/platforms;QT_PLUGIN_PATH=${_qt_plugin_dir}")
+endif()
