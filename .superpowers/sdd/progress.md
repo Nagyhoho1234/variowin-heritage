@@ -104,3 +104,6 @@ non-throwing error handler) -> re-reviewed GO
 Environment: WSL Ubuntu 26.04 confirmed with qt6-base-dev, libgeos-dev, libgdal-dev, cmake, ninja.
 Existing 19-test suite confirmed passing on Linux with zero code changes before this plan started.
 Execution mode: sequential (3 tasks, shared files), verified on BOTH Windows and Linux per task
+- Task 1: complete (commit f6406d4, GEOS wired). Proactive fix: vw_geometry needed GEOS::geos_c
+  not GEOS::geos (same issue the smoke test hit) -- fixed and verified on both platforms before
+  Task 2 could hit the same link failure. 20/20 passing on Windows AND Linux.
