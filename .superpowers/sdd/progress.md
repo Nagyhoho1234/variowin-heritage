@@ -53,3 +53,4 @@ Execution mode: sequential (4 tasks, all touch shared CMake files heavily)
 Plan: docs/superpowers/plans/2026-07-22-variowin-reborn-model-tab.md
 Fable review: passed (2 minor fixes applied)
 Execution mode: sequential (2 tasks, shared files)
+- Task 1: complete (commit 18b5bd3, Project extended with model state). 15/15 passing.
