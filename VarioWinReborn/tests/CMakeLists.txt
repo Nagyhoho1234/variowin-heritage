@@ -35,3 +35,11 @@ add_test(NAME ExperimentalVariogramTest COMMAND test_experimental_variogram)
 if(WIN32)
     set_tests_properties(ExperimentalVariogramTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
 endif()
+
+add_executable(test_variogram_model test_variogram_model.cpp)
+target_link_libraries(test_variogram_model PRIVATE vw_types Qt6::Test)
+add_test(NAME VariogramModelTest COMMAND test_variogram_model)
+
+if(WIN32)
+    set_tests_properties(VariogramModelTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
+endif()
