@@ -129,3 +129,6 @@ Execution mode: sequential (2 tasks), verified on BOTH Windows and Linux per tas
   real bug (tie-breaking asymmetry at exact half-cell boundaries) beyond fable's caught
   half-cell-offset issue; independently verified by orchestrator via manual trace of the C-D
   pair case before trusting it. 22/22 passing on both Windows and Linux.
+- Task 2: complete (commit 61cee89, GridTabWidget three-way comparison panel). Plan 7
+  (Experimental Variogram Surface) fully complete. Clean-rebuild suite 22/22 passing on BOTH
+  Windows and Linux.
