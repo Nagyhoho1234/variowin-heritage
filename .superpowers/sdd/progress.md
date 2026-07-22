@@ -64,3 +64,6 @@ Execution mode: sequential (2 tasks, shared files)
 Plan: docs/superpowers/plans/2026-07-22-variowin-reborn-grid-tab.md
 Fable review: NO-GO then fixed (missing DLL PATH block for GridRasterizeTest), now approved
 Execution mode: sequential (3 tasks, shared files)
+- Task 1: complete (commit 444aeec, rasterizeModelToGrid). 17/17 passing.
+- PAUSED here per user request (token budget) -- Tasks 2 (PixelMapWidget) and 3 (GridTabWidget +
+  MainWindow wiring) remain. Resume with: task-brief docs/superpowers/plans/2026-07-22-variowin-reborn-grid-tab.md 2
