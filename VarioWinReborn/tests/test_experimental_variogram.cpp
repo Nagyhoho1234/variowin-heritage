@@ -30,6 +30,24 @@ private slots:
         QCOMPARE(ev.directions()[0].lags[0].pairCount, std::size_t(29));
         QCOMPARE(ev.directions()[1].directionDeg, 90.0);
     }
+
+    void lagBinHasAllFiveMeasureFields() {
+        VariogramLagBin bin;
+        bin.pairCount = 10;
+        bin.meanDistance = 100.0;
+        bin.variogramValue = 50.0;
+        bin.meanTail = 1.0;
+        bin.meanHead = 2.0;
+        bin.varTail = 3.0;
+        bin.varHead = 4.0;
+        bin.stdVariogramValue = 0.5;
+        bin.covarianceValue = 10.0;
+        bin.correlogramValue = 0.6;
+        bin.madogramValue = 5.0;
+
+        QCOMPARE(bin.meanTail, 1.0);
+        QCOMPARE(bin.madogramValue, 5.0);
+    }
 };
 
 QTEST_APPLESS_MAIN(TestExperimentalVariogram)

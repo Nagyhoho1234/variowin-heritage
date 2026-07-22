@@ -10,6 +10,21 @@ struct VariogramLagBin {
     std::size_t pairCount = 0;
     double meanDistance = 0.0;
     double variogramValue = 0.0;
+
+    // Tail ("-h") / head ("+h") statistics, canonicalized by direction: head
+    // is the point reached by moving along +direction from tail. Pair-weighted
+    // by w_i*w_j, same convention as variogramValue.
+    double meanTail = 0.0;
+    double meanHead = 0.0;
+    double varTail = 0.0;
+    double varHead = 0.0;
+
+    // Derived from the fields above (see Task 2 for the confirmed formulas):
+    double stdVariogramValue = 0.0;
+    double covarianceValue = 0.0;
+    double correlogramValue = 0.0;
+    // Mean absolute difference, same 1/2N convention as variogramValue:
+    double madogramValue = 0.0;
 };
 
 struct DirectionalVariogram {
