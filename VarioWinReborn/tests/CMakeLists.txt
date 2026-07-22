@@ -11,3 +11,11 @@ if(WIN32)
     get_filename_component(_qt_bin_dir "${_qt_core_location}" DIRECTORY)
     set_tests_properties(SmokeTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
 endif()
+
+add_executable(test_experimental_variogram test_experimental_variogram.cpp)
+target_link_libraries(test_experimental_variogram PRIVATE vw_types Qt6::Test)
+add_test(NAME ExperimentalVariogramTest COMMAND test_experimental_variogram)
+
+if(WIN32)
+    set_tests_properties(ExperimentalVariogramTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
+endif()
