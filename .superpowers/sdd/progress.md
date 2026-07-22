@@ -71,3 +71,9 @@ Execution mode: sequential (3 tasks, shared files)
 - Task 3: complete (commit 3a555ac, GridTabWidget + MainWindow wiring). Plan 4 (Tab 4 Grid
   Display) fully complete -- all 4 tabs of the app now done. Full clean-rebuild suite 19/19
   passing.
+- Final review (Opus): Approve, 2 Medium + 1 Low finding, all fixed in commit 0e4e85f
+  (teardown dangling-pointer guard, exception handling in showModelSurface, vertical-flip
+  regression test). Independently re-verified: 19/19 passing from a rebuild.
+
+## Plan 4 status: COMPLETE. All 4 tabs of VarioWinReborn now working: Data, Variogram, Model,
+## Grid Display. 4 plans total delivered this session (Foundation + 3 GUI plans).
