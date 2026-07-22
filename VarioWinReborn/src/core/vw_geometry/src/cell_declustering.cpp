@@ -111,6 +111,15 @@ CellDeclusterResult declusterCell(const Dataset& dataset, int variableIndex,
         }
     }
 
+    // If every candidate cell size in the search loop was <= 0 (e.g. the
+    // caller passed minCellSize <= 0 and maxCellSize <= 0), bestWeights was
+    // never populated. result already carries the sane pre-initialized
+    // fallback (all-ones weights), so return early rather than indexing into
+    // an empty bestWeights below.
+    if (bestWeights.empty()) {
+        return result;
+    }
+
     double sumBest = 0.0;
     for (double w : bestWeights) sumBest += w;
     const double facto = (sumBest > 0.0) ? (static_cast<double>(n) / sumBest) : 1.0;

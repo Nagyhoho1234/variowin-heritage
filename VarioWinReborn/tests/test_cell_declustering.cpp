@@ -88,6 +88,95 @@ private slots:
         QVERIFY(qAbs(result.declusteredMean - (10.0 / 3.0)) < 1e-6);
         QCOMPARE(result.curve.size(), std::size_t(2));
     }
+
+    // Degenerate cell-size parameters: every candidate cellSizeX in the search
+    // loop is <= 0 (minCellSize=maxCellSize=0.0), so the loop's `continue`
+    // fires every iteration and bestWeights is never populated. declusterCell
+    // must detect this and return the pre-initialized fallback (weights all
+    // 1.0) rather than indexing into the empty bestWeights vector.
+    void declusterCellHandlesDegenerateCellSizesWithoutCrashing() {
+        Dataset ds({"v"}, {
+            {0.0, 0.0, {1.0}, 1.0},
+            {0.0, 1.0, {1.0}, 1.0},
+            {5.0, 5.0, {1.0}, 1.0},
+            {5.0, 6.0, {1.0}, 1.0},
+        });
+
+        CellDeclusterParams params;
+        params.numCellSizes = 1;
+        params.minCellSize = 0.0;
+        params.maxCellSize = 0.0;
+        params.numOffsets = 1;
+        params.anisotropyY = 1.0;
+        params.minimize = true;
+
+        auto result = declusterCell(ds, 0, params);
+
+        QCOMPARE(result.weights.size(), std::size_t(4));
+        for (double w : result.weights) {
+            QVERIFY(qAbs(w - 1.0) < 1e-9);
+        }
+    }
+
+    // Hand-traced multi-offset (numOffsets=2) example against declus.f's
+    // deterministic offset formula:
+    //   xo1 = xmin - 0.01,  xfac = min(cellSizeX/numOffsets, 0.5*(xmax-xmin))
+    //   xo(kp) = xo1 - (kp-1)*xfac,  for kp = 1..numOffsets
+    // (same formula for y, using ymin/ymax/cellSizeY).
+    //
+    // Points: A(0,0), B(4,0), C(8,0). cellSizeX=cellSizeY=6.0, numOffsets=2.
+    // All points share y=0, so ymax-ymin=0 and yfac collapses to a value near
+    // zero (4.5e-10) -> the y-offset never changes any point's y-cell index;
+    // only the x-offset matters here.
+    //
+    // xmin=0, xmax=8 -> xo1 = -0.01
+    // xfac = min(6/2, 0.5*8) = min(3, 4) = 3
+    //   kp=1: xo = -0.01 - 0*3 = -0.01
+    //   kp=2: xo = -0.01 - 1*3 = -3.01
+    //
+    // Offset 1 (xo=-0.01): icx = floor((x - xo) / 6)
+    //   A: floor(0.01/6)  = floor(0.00167) = 0
+    //   B: floor(4.01/6)  = floor(0.668)   = 0
+    //   C: floor(8.01/6)  = floor(1.335)   = 1
+    //   -> A,B share cell 0 (count 2); C alone in cell 1 (count 1).
+    //   sumInvCount = 1/2 + 1/2 + 1 = 2, normalizer = 1/2.
+    //   contribution: wt(A) += (1/2)*(1/2) = 1/4
+    //                 wt(B) += (1/2)*(1/2) = 1/4
+    //                 wt(C) += (1/1)*(1/2) = 1/2
+    //
+    // Offset 2 (xo=-3.01): icx = floor((x - xo) / 6)
+    //   A: floor(3.01/6)  = floor(0.5017)  = 0
+    //   B: floor(7.01/6)  = floor(1.168)   = 1
+    //   C: floor(11.01/6) = floor(1.835)   = 1
+    //   -> A alone in cell 0 (count 1); B,C share cell 1 (count 2).
+    //   sumInvCount = 1 + 1/2 + 1/2 = 2, normalizer = 1/2.
+    //   contribution: wt(A) += (1/1)*(1/2) = 1/2
+    //                 wt(B) += (1/2)*(1/2) = 1/4
+    //                 wt(C) += (1/2)*(1/2) = 1/4
+    //
+    // The two offsets genuinely disagree on cell membership (A+B together at
+    // offset 1, B+C together at offset 2), so this exercises real averaging,
+    // not a degenerate case that numOffsets=1 could also produce.
+    //
+    // Summed over both offsets (cellWeightsForSize returns the unnormalized
+    // sum across offsets, per its header comment):
+    //   wt(A) = 1/4 + 1/2 = 3/4
+    //   wt(B) = 1/4 + 1/4 = 1/2
+    //   wt(C) = 1/2 + 1/4 = 3/4
+    void cellWeightsForSizeMatchesHandTracedTwoOffsetExample() {
+        std::vector<vw::DataPoint> points = {
+            {0.0, 0.0, {1.0}, 1.0},
+            {4.0, 0.0, {1.0}, 1.0},
+            {8.0, 0.0, {1.0}, 1.0},
+        };
+
+        auto weights = cellWeightsForSize(points, 6.0, 6.0, 2);
+
+        QCOMPARE(weights.size(), std::size_t(3));
+        QVERIFY(qAbs(weights[0] - 0.75) < 1e-9);
+        QVERIFY(qAbs(weights[1] - 0.5) < 1e-9);
+        QVERIFY(qAbs(weights[2] - 0.75) < 1e-9);
+    }
 };
 
 QTEST_APPLESS_MAIN(TestCellDeclustering)

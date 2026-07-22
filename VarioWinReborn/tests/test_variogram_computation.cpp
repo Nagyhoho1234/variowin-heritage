@@ -51,9 +51,37 @@ private slots:
         // From X1.VAR, Direction: 0 (NPairs column). Exact match is the strong
         // signal this binning is correct; a small consistent offset across all
         // bins points at lagSpacing needing recalibration (see Step 7), not a
-        // logic bug.
+        // logic bug. lagSpacing=8400.0 was found by scanning nearby values
+        // until all 11 bins matched exactly; the same value also produces an
+        // exact match for Direction 90 (see matchesX1VarPairCountsAtDirection90
+        // below), so no per-direction tuning was needed.
         const std::vector<std::size_t> expectedPairCounts = {
             29, 256, 400, 530, 615, 574, 599, 475, 270, 162, 77};
+        for (std::size_t k = 0; k < expectedPairCounts.size(); ++k) {
+            QCOMPARE(lags[k].pairCount, expectedPairCounts[k]);
+        }
+    }
+
+    void matchesX1VarPairCountsAtDirection90() {
+        auto ds = loadPcaAsX1Dataset();
+
+        ComputeParams params;
+        params.lagSpacing = 8400.0;
+        params.numLags = 11;
+        params.directions = {DirectionalParams{90.0, 22.5}};
+
+        auto result = computeExperimentalVariogram(ds, 0, params);
+
+        QCOMPARE(result.directions().size(), std::size_t(1));
+        const auto& lags = result.directions()[0].lags;
+        QCOMPARE(lags.size(), std::size_t(11));
+
+        // From X1.VAR, Direction: 90 (NPairs column). Same lagSpacing=8400.0
+        // as Direction 0 (calibrated by scanning +/-100 around 8400 in steps
+        // of 5; 8400.0 was the only value in range giving an exact match for
+        // this direction too).
+        const std::vector<std::size_t> expectedPairCounts = {
+            51, 295, 466, 639, 691, 781, 789, 760, 737, 612, 468};
         for (std::size_t k = 0; k < expectedPairCounts.size(); ++k) {
             QCOMPARE(lags[k].pairCount, expectedPairCounts[k]);
         }
@@ -70,15 +98,39 @@ private slots:
         auto result = computeExperimentalVariogram(ds, 0, params);
         const auto& lags = result.directions()[0].lags;
 
-        // From X1.VAR, Direction: 0 (Variogram column). 2% relative tolerance:
-        // if pair counts match exactly (previous test), values should be exact;
-        // this test tolerates the case where lagSpacing calibration (Step 7) is
-        // still in progress and pair counts are close-but-not-exact.
+        // From X1.VAR, Direction: 0 (Variogram column). Pair counts match
+        // exactly (previous test) and calibration is complete, so this locks
+        // in near-exact reproduction: 0.1% relative tolerance. Actual observed
+        // deviation is ~1e-6 relative (attributable only to the fixture file's
+        // 6-significant-figure printed rounding), so 0.1% leaves ~1000x margin
+        // while still catching any real regression in the computation.
         const std::vector<double> expectedVariogram = {
             8077.02, 11451.6, 9292.25, 9249.86, 13380.7,
             17577.3, 16259.6, 15989.8, 22922.9, 23253.9, 17502.6};
         for (std::size_t k = 0; k < expectedVariogram.size(); ++k) {
-            const double tolerance = 0.02 * std::abs(expectedVariogram[k]);
+            const double tolerance = 0.001 * std::abs(expectedVariogram[k]);
+            QVERIFY(qAbs(lags[k].variogramValue - expectedVariogram[k]) < tolerance);
+        }
+    }
+
+    void matchesX1VarVariogramValuesWithinToleranceAtDirection90() {
+        auto ds = loadPcaAsX1Dataset();
+
+        ComputeParams params;
+        params.lagSpacing = 8400.0;
+        params.numLags = 11;
+        params.directions = {DirectionalParams{90.0, 22.5}};
+
+        auto result = computeExperimentalVariogram(ds, 0, params);
+        const auto& lags = result.directions()[0].lags;
+
+        // From X1.VAR, Direction: 90 (Variogram column). Same 0.1% relative
+        // tolerance rationale as the Direction 0 check above.
+        const std::vector<double> expectedVariogram = {
+            7156.72, 8874.57, 10294.0, 11850.4, 11216.2,
+            13371.7, 13058.8, 13492.3, 14126.5, 13964.2, 13821.2};
+        for (std::size_t k = 0; k < expectedVariogram.size(); ++k) {
+            const double tolerance = 0.001 * std::abs(expectedVariogram[k]);
             QVERIFY(qAbs(lags[k].variogramValue - expectedVariogram[k]) < tolerance);
         }
     }
