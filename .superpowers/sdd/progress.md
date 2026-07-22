@@ -152,3 +152,18 @@ Execution mode: sequential (2 tasks), verified on BOTH Windows and Linux per tas
   true params within 1e-8 in 10 iterations, on both Windows and Linux. 23/23 passing.
 - Task 2: complete (commit 48132b7, Auto-fit button GUI wiring). Plan 8 (Univariate Auto-Fit)
   fully complete. Clean-rebuild suite 23/23 passing on BOTH Windows and Linux.
+- Final review (Opus): Warning -- frozen-nugget-at-zero bug found (default GUI nugget seed=0.0
+  hits a vanishing-gradient degenerate case in the square reparameterization, silently
+  preventing any nugget recovery). Fixed in commit 695299f (floor changed 0.0->1e-6, matching
+  sill/range). Implementer proved the bug was real by reproducing it pre-fix (nugget frozen at
+  exactly 0.0, sill wrongly inflated 6.0->8.89 to compensate) before confirming the fix resolves
+  it. Flagged a separate, out-of-scope LM robustness edge case (false convergence when nugget
+  sits at the degenerate floor AND sill guess is badly wrong on large-magnitude real data) as a
+  follow-up for a future session, not fixed here. Independently re-verified: 23/23 on both
+  platforms, stable across repeated runs.
+
+## Plan 8 status: COMPLETE. 8 plans delivered this session total.
+
+## Known follow-up (not yet actioned): LM solver may falsely report convergence in a specific
+## edge case (nugget at degenerate floor + badly-wrong large-magnitude sill guess). Worth a
+## dedicated investigation in a future auto-fit refinement pass.
