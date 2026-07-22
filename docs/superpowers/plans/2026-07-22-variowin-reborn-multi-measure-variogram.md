@@ -213,6 +213,8 @@ Add to `VarioWinReborn/tests/test_variogram_computation.cpp`, inside
     }
 
     void covarianceIsZeroWhenNoPairsInBin() {
+        // Uses std::isnan -- needs <cmath> included in this test file (add it
+        // near the top alongside the other includes if not already present).
         Dataset ds({"v"}, {{0.0, 0.0, {1.0}, 1.0}});
         ComputeParams params;
         params.lagSpacing = 10.0;
@@ -357,10 +359,17 @@ ctest --test-dir VarioWinReborn/build -C Debug --output-on-failure -R VariogramC
 ```
 Expected: `100% tests passed`.
 
-- [ ] **Step 6: If `matchesX1VarMadogramAtDirectionZero` fails, calibrate**
+- [ ] **Step 6: If any assertion fails, calibrate**
 
-The covariance/correlogram/std-variogram formulas are hand-confirmed (Step 1 will very likely
-pass immediately). Madogram is the one genuinely unverified piece. If it fails:
+The covariance/correlogram/std-variogram formulas are hand-confirmed algebraically (Covariance
+is the standard cross-covariance identity `E[tail·head]-E[tail]E[head]`, so it holds for any
+consistent variance definition) and numerically against two independent real lag bins — Step 1
+will very likely pass immediately. **If it doesn't**, the most likely cause is a mismatch between
+this code's pair-weighted population variance for `var(±h)` and whatever variance definition the
+original VARIOWIN used internally (e.g. sample vs. population, i.e. dividing by N vs N-1) — try
+that adjustment first, on `varTail`/`varHead`'s computation, before suspecting the Covariance/
+Correlogram/Std.Variogram formulas themselves. Madogram is the one piece with no independent
+algebraic confirmation, only the textbook definition. If it fails:
 1. First check the *ratio* between your computed value and the expected one — if it's close to
    `2.0` or `0.5`, the `1/2N` halving convention is probably backwards; try
    `sumAbsDiff[uk] / sumW[uk]` (no halving) instead of `/ (2.0 * sumW[uk])`.
@@ -391,9 +400,10 @@ git commit -m "feat(vw_variogram): compute covariance/correlogram/std-variogram/
   `std::vector` (Plan 2) — this task is the first to actually populate it with more than one
   entry from the GUI.
 - Produces: a direction list (add/remove, `QListWidget`) replacing the single
-  direction/tolerance spinbox pair, and a measure `QComboBox` (Variogram / Std. Variogram /
-  Covariance / Correlogram / Madogram) that controls what's plotted and tabled — without
-  recomputing (all five are already in every `VariogramLagBin` after Task 2).
+  direction/tolerance spinbox pair, and a measure `QComboBox` that controls what's plotted and
+  tabled — without recomputing (all five are already in every `VariogramLagBin` after Task 2).
+  **Combo item order (must match Step 4's code exactly, this is the authoritative order — index
+  0-4):** Variogram, Std. Variogram, Correlogram, Covariance, Madogram.
 
 - [ ] **Step 1: Write the failing test**
 
