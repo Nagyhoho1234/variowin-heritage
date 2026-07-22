@@ -95,3 +95,12 @@ Execution mode: sequential (4 tasks, shared files)
   order made compile-enforced via enum). Independently re-verified: 19/19 passing from a rebuild.
 
 ## Plan 5 status: COMPLETE. 5 plans delivered this session total.
+
+# Plan 6: Polygonal Declustering (GEOS) — Progress Ledger
+
+Plan: docs/superpowers/plans/2026-07-22-variowin-reborn-polygonal-declustering.md
+Fable review: NO-GO -> fixed (GEOSContains->Covers, env-bbox->explicit hull intersection,
+non-throwing error handler) -> re-reviewed GO
+Environment: WSL Ubuntu 26.04 confirmed with qt6-base-dev, libgeos-dev, libgdal-dev, cmake, ninja.
+Existing 19-test suite confirmed passing on Linux with zero code changes before this plan started.
+Execution mode: sequential (3 tasks, shared files), verified on BOTH Windows and Linux per task
