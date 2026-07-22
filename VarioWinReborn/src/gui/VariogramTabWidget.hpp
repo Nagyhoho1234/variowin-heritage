@@ -9,6 +9,8 @@ class QSpinBox;
 class QPushButton;
 class QLabel;
 class QTableView;
+class QListWidget;
+class QComboBox;
 class LineChartWidget;
 
 class VariogramTabWidget : public QWidget {
@@ -19,6 +21,8 @@ public:
 
 public slots:
     void compute();
+    void addDirection();
+    void removeSelectedDirection();
 
 private:
     Project* project_;
@@ -26,6 +30,8 @@ private:
     QSpinBox* numLagsSpin_;
     QDoubleSpinBox* directionSpin_;
     QDoubleSpinBox* toleranceSpin_;
+    QListWidget* directionList_;
+    QComboBox* measureCombo_;
     QPushButton* computeButton_;
     QLabel* statusLabel_;
     LineChartWidget* chart_;

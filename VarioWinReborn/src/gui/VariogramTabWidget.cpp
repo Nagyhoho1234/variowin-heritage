@@ -4,15 +4,33 @@
 #include "Project.hpp"
 
 #include <QAbstractTableModel>
+#include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
+#include <QHBoxLayout>
 #include <QLabel>
+#include <QListWidget>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QTableView>
 #include <QVBoxLayout>
+#include <QVariant>
 
 namespace {
+
+// Maps a measureCombo_ index to the corresponding VariogramLagBin field.
+// Order must match the combo's item order exactly:
+// 0=Variogram, 1=Std. Variogram, 2=Correlogram, 3=Covariance, 4=Madogram.
+double measureValue(const vw::VariogramLagBin& lag, int measureIndex) {
+    switch (measureIndex) {
+        case 1: return lag.stdVariogramValue;
+        case 2: return lag.correlogramValue;
+        case 3: return lag.covarianceValue;
+        case 4: return lag.madogramValue;
+        case 0:
+        default: return lag.variogramValue;
+    }
+}
 
 class LagTableModel : public QAbstractTableModel {
     Q_OBJECT
@@ -26,6 +44,11 @@ public:
         endResetModel();
     }
 
+    void setMeasure(int measureIndex, const QString& measureName) {
+        measureIndex_ = measureIndex;
+        measureName_ = measureName;
+    }
+
     int rowCount(const QModelIndex& = {}) const override {
         return static_cast<int>(lags_.size());
     }
@@ -36,7 +59,7 @@ public:
         if (orientation != Qt::Horizontal || role != Qt::DisplayRole) {
             return {};
         }
-        static const QStringList headers = {"Pairs", "Mean |h|", "Variogram"};
+        const QStringList headers = {"Pairs", "Mean |h|", measureName_};
         return headers.value(section);
     }
 
@@ -48,13 +71,15 @@ public:
         switch (index.column()) {
             case 0: return static_cast<qulonglong>(lag.pairCount);
             case 1: return lag.meanDistance;
-            case 2: return lag.variogramValue;
+            case 2: return measureValue(lag, measureIndex_);
             default: return {};
         }
     }
 
 private:
     std::vector<vw::VariogramLagBin> lags_;
+    int measureIndex_ = 0;
+    QString measureName_ = "Variogram";
 };
 
 } // namespace
@@ -81,6 +106,17 @@ VariogramTabWidget::VariogramTabWidget(Project* project, QWidget* parent)
     toleranceSpin_->setRange(0.1, 90.0);
     toleranceSpin_->setValue(22.5);
 
+    directionList_ = new QListWidget(this);
+    directionList_->setObjectName("directionList");
+
+    auto* addDirButton = new QPushButton("Add Direction", this);
+    auto* removeDirButton = new QPushButton("Remove Selected", this);
+
+    measureCombo_ = new QComboBox(this);
+    measureCombo_->setObjectName("measureCombo");
+    measureCombo_->addItems(
+        {"Variogram", "Std. Variogram", "Correlogram", "Covariance", "Madogram"});
+
     computeButton_ = new QPushButton("Compute", this);
     statusLabel_ = new QLabel(this);
 
@@ -97,6 +133,13 @@ VariogramTabWidget::VariogramTabWidget(Project* project, QWidget* parent)
     form->addRow("Direction (deg, 0=East, CCW+):", directionSpin_);
     form->addRow("Angular tolerance (deg):", toleranceSpin_);
 
+    auto* dirButtonsLayout = new QHBoxLayout;
+    dirButtonsLayout->addWidget(addDirButton);
+    dirButtonsLayout->addWidget(removeDirButton);
+    form->addRow(dirButtonsLayout);
+    form->addRow("Directions:", directionList_);
+    form->addRow("Measure:", measureCombo_);
+
     auto* layout = new QVBoxLayout(this);
     layout->addLayout(form);
     layout->addWidget(computeButton_);
@@ -105,37 +148,86 @@ VariogramTabWidget::VariogramTabWidget(Project* project, QWidget* parent)
     layout->addWidget(lagTableView_);
 
     connect(computeButton_, &QPushButton::clicked, this, &VariogramTabWidget::compute);
+    connect(addDirButton, &QPushButton::clicked, this, &VariogramTabWidget::addDirection);
+    connect(removeDirButton, &QPushButton::clicked, this,
+            &VariogramTabWidget::removeSelectedDirection);
+}
+
+void VariogramTabWidget::addDirection() {
+    const double dir = directionSpin_->value();
+    const double tol = toleranceSpin_->value();
+    auto* item = new QListWidgetItem(QString("Direction %1 (\xC2\xB1%2\xC2\xB0)").arg(dir).arg(tol));
+    QVariantList data;
+    data << dir << tol;
+    item->setData(Qt::UserRole, data);
+    directionList_->addItem(item);
+}
+
+void VariogramTabWidget::removeSelectedDirection() {
+    delete directionList_->takeItem(directionList_->currentRow());
 }
 
 void VariogramTabWidget::compute() {
     vw::variogram::ComputeParams params;
     params.lagSpacing = lagSpacingSpin_->value();
     params.numLags = numLagsSpin_->value();
-    params.directions = {vw::variogram::DirectionalParams{directionSpin_->value(),
-                                                            toleranceSpin_->value()}};
+
+    if (directionList_->count() > 0) {
+        for (int i = 0; i < directionList_->count(); ++i) {
+            const QListWidgetItem* item = directionList_->item(i);
+            const QVariantList data = item->data(Qt::UserRole).toList();
+            const double dir = data.value(0).toDouble();
+            const double tol = data.value(1).toDouble();
+            params.directions.push_back(vw::variogram::DirectionalParams{dir, tol});
+        }
+    } else {
+        // Fallback: no directions have been added to the list yet, so treat the
+        // pending direction/tolerance spin boxes as a single implicit direction.
+        // This preserves the pre-multi-direction single-direction behavior.
+        params.directions = {vw::variogram::DirectionalParams{directionSpin_->value(),
+                                                                toleranceSpin_->value()}};
+    }
+
+    auto* model = qobject_cast<LagTableModel*>(lagTableView_->model());
 
     if (!project_->computeVariogram(params)) {
         statusLabel_->setText("Compute failed: no data loaded.");
         chart_->setSeries({});
+        model->setLags({});
         return;
     }
 
-    const auto& direction = project_->variogram()->directions()[0];
+    const int measureIndex = measureCombo_->currentIndex();
+    const auto& directions = project_->variogram()->directions();
+
+    static const QVector<QColor> palette = {Qt::blue,      Qt::red,  Qt::darkGreen,
+                                              Qt::magenta,  Qt::darkYellow, Qt::cyan};
 
     QVector<LineChartWidget::Series> series;
-    LineChartWidget::Series s;
-    s.name = QString("Direction %1").arg(direction.directionDeg);
-    s.color = Qt::blue;
-    for (const auto& lag : direction.lags) {
-        s.points.push_back(QPointF(lag.meanDistance, lag.variogramValue));
+    for (std::size_t i = 0; i < directions.size(); ++i) {
+        const auto& direction = directions[i];
+        LineChartWidget::Series s;
+        s.name = QString("Direction %1").arg(direction.directionDeg);
+        s.color = palette[static_cast<int>(i) % palette.size()];
+        for (const auto& lag : direction.lags) {
+            s.points.push_back(QPointF(lag.meanDistance, measureValue(lag, measureIndex)));
+        }
+        series.push_back(s);
     }
-    series.push_back(s);
     chart_->setSeries(series);
 
-    auto* model = qobject_cast<LagTableModel*>(lagTableView_->model());
-    model->setLags(direction.lags);
+    int tableDirIndex = directionList_->currentRow();
+    if (tableDirIndex < 0 || tableDirIndex >= static_cast<int>(directions.size())) {
+        tableDirIndex = 0;
+    }
+    const auto& tableDirection = directions[static_cast<std::size_t>(tableDirIndex)];
 
-    statusLabel_->setText(QString("Computed %1 lags.").arg(direction.lags.size()));
+    model->setMeasure(measureIndex, measureCombo_->currentText());
+    model->setLags(tableDirection.lags);
+
+    statusLabel_->setText(QString("Computed %1 direction(s), %2 lags.")
+                               .arg(directions.size())
+                               .arg(tableDirection.lags.size()));
 }
 
 #include "VariogramTabWidget.moc"

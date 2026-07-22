@@ -1,6 +1,8 @@
 // VarioWinReborn/tests/test_variogram_tab_widget.cpp
 #include <QtTest>
+#include <QComboBox>
 #include <QDoubleSpinBox>
+#include <QListWidget>
 #include <QSpinBox>
 #include <QTableView>
 
@@ -45,6 +47,51 @@ private slots:
         QVERIFY(!project.hasVariogram());
         auto* chart = widget.findChild<LineChartWidget*>("variogramChart");
         QCOMPARE(chart->series().size(), 0);
+    }
+
+    void addingTwoDirectionsComputesBoth() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+
+        VariogramTabWidget widget(&project);
+        widget.findChild<QDoubleSpinBox*>("lagSpacingSpin")->setValue(300.0);
+        widget.findChild<QSpinBox*>("numLagsSpin")->setValue(5);
+
+        widget.findChild<QDoubleSpinBox*>("directionSpin")->setValue(0.0);
+        widget.addDirection();
+        widget.findChild<QDoubleSpinBox*>("directionSpin")->setValue(90.0);
+        widget.addDirection();
+
+        auto* list = widget.findChild<QListWidget*>("directionList");
+        QCOMPARE(list->count(), 2);
+
+        widget.compute();
+
+        QCOMPARE(project.variogram()->directions().size(), std::size_t(2));
+        auto* chart = widget.findChild<LineChartWidget*>("variogramChart");
+        QCOMPARE(chart->series().size(), 2);
+    }
+
+    void measureSelectorChangesPlottedValues() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+
+        VariogramTabWidget widget(&project);
+        widget.findChild<QDoubleSpinBox*>("lagSpacingSpin")->setValue(300.0);
+        widget.findChild<QSpinBox*>("numLagsSpin")->setValue(5);
+        widget.addDirection();
+        widget.compute();
+
+        auto* chart = widget.findChild<LineChartWidget*>("variogramChart");
+        const auto variogramY = chart->series()[0].points[1].y();
+
+        auto* measureCombo = widget.findChild<QComboBox*>("measureCombo");
+        QVERIFY(measureCombo != nullptr);
+        measureCombo->setCurrentIndex(2); // Correlogram
+        widget.compute(); // re-plot with the new measure selection
+
+        const auto correlogramY = chart->series()[0].points[1].y();
+        QVERIFY(qAbs(variogramY - correlogramY) > 1e-6); // different scales, must differ
     }
 };
 
