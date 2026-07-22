@@ -132,3 +132,12 @@ Execution mode: sequential (2 tasks), verified on BOTH Windows and Linux per tas
 - Task 2: complete (commit 61cee89, GridTabWidget three-way comparison panel). Plan 7
   (Experimental Variogram Surface) fully complete. Clean-rebuild suite 22/22 passing on BOTH
   Windows and Linux.
+- Final review (Opus): Warning verdict -- structural bug (even-gridSize center-tie asymmetry
+  broke point-symmetry) fixed via mirror-derivation refactor instead of tie-special-casing,
+  commit 1e0463d. New even-gridSize regression test added. Verified 22/22 on both platforms.
+
+## Plan 7 status: COMPLETE. 7 plans delivered this session total.
+
+## SESSION PAUSED here per user request (token budget). Remaining from "do all": auto-fit
+## (Levenberg-Marquardt + cokriging), GDAL I/O (CSV/SHP/GeoPackage, GeoTIFF), packaging
+## (Windows windeployqt+CPack, Linux AppImage/CPack DEB+TGZ, GEOS bundled in both).
