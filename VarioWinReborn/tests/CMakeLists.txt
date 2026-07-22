@@ -104,3 +104,13 @@ if(WIN32)
     set_tests_properties(MainWindowTest PROPERTIES
         ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH};QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORM_PLUGIN_PATH=${_qt_plugin_dir}/platforms;QT_PLUGIN_PATH=${_qt_plugin_dir}")
 endif()
+
+add_executable(test_project test_project.cpp)
+target_link_libraries(test_project PRIVATE vw_gui_widgets Qt6::Test)
+add_test(NAME ProjectTest COMMAND test_project
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+
+if(WIN32)
+    set_tests_properties(ProjectTest PROPERTIES
+        ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH};QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORM_PLUGIN_PATH=${_qt_plugin_dir}/platforms;QT_PLUGIN_PATH=${_qt_plugin_dir}")
+endif()

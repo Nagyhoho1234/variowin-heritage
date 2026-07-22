@@ -1,0 +1,57 @@
+// VarioWinReborn/src/gui/Project.hpp
+#pragma once
+
+#include <QObject>
+#include <QString>
+#include <optional>
+
+#include "vw/geometry/cell_declustering.hpp"
+#include "vw/types/dataset.hpp"
+#include "vw/types/experimental_variogram.hpp"
+#include "vw/variogram/experimental_variogram.hpp"
+
+class Project : public QObject {
+    Q_OBJECT
+
+public:
+    explicit Project(QObject* parent = nullptr);
+
+    // xColumn/yColumn/valueColumn are 0-based indices into the loaded file's
+    // variable list. Returns false (and fills errorMessage if non-null) on
+    // failure; on success, replaces any existing dataset and clears any
+    // decluster/variogram results computed from the previous one.
+    bool loadGeoEas(const QString& path, int xColumn, int yColumn, int valueColumn,
+                     QString* errorMessage = nullptr);
+
+    bool hasDataset() const { return dataset_.has_value(); }
+    const vw::Dataset* dataset() const { return dataset_ ? &*dataset_ : nullptr; }
+
+    // Returns false without effect if hasDataset() is false. On success,
+    // applies the resulting weights back onto the dataset (per the spec's
+    // data-flow: declustering weights become part of the Dataset) and clears
+    // any variogram computed from the previous weighting.
+    bool declusterCell(const vw::geometry::CellDeclusterParams& params);
+
+    bool hasDeclusterResult() const { return declusterResult_.has_value(); }
+    const vw::geometry::CellDeclusterResult* declusterResult() const {
+        return declusterResult_ ? &*declusterResult_ : nullptr;
+    }
+
+    // Returns false without effect if hasDataset() is false.
+    bool computeVariogram(const vw::variogram::ComputeParams& params);
+
+    bool hasVariogram() const { return variogram_.has_value(); }
+    const vw::ExperimentalVariogram* variogram() const {
+        return variogram_ ? &*variogram_ : nullptr;
+    }
+
+signals:
+    void datasetChanged();
+    void declusterChanged();
+    void variogramChanged();
+
+private:
+    std::optional<vw::Dataset> dataset_;
+    std::optional<vw::geometry::CellDeclusterResult> declusterResult_;
+    std::optional<vw::ExperimentalVariogram> variogram_;
+};

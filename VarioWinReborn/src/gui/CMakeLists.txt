@@ -1,10 +1,17 @@
 add_library(vw_gui_widgets STATIC
     MainWindow.cpp
+    Project.cpp
 )
 target_include_directories(vw_gui_widgets PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
 )
-target_link_libraries(vw_gui_widgets PUBLIC Qt6::Widgets)
+target_link_libraries(vw_gui_widgets PUBLIC
+    Qt6::Widgets
+    vw_types
+    vw_io_legacy
+    vw_geometry
+    vw_variogram
+)
 
 add_executable(VarioWinReborn WIN32
     main.cpp
