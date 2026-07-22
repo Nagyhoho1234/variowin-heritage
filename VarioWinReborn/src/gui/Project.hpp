@@ -3,6 +3,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <optional>
 
 #include "vw/geometry/cell_declustering.hpp"
@@ -55,3 +56,8 @@ private:
     std::optional<vw::geometry::CellDeclusterResult> declusterResult_;
     std::optional<vw::ExperimentalVariogram> variogram_;
 };
+
+// Reads just the title/variable-name header of a GeoEAS file, without loading
+// data rows — used to populate column pickers before a full load. Returns an
+// empty list (and fills errorMessage if non-null) on failure.
+QStringList peekGeoEasVariableNames(const QString& path, QString* errorMessage = nullptr);

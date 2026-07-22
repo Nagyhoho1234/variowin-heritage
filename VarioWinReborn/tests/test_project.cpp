@@ -104,6 +104,12 @@ private slots:
         QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 6)); // reload, different value column
         QVERIFY(!project.hasVariogram()); // stale result must be cleared
     }
+
+    void peekReturnsVariableNamesWithoutLoadingData() {
+        auto names = peekGeoEasVariableNames("fixtures/GOSSAN.DAT");
+        QCOMPARE(names.size(), 7);
+        QCOMPARE(names[0], QString("sample"));
+    }
 };
 
 QTEST_MAIN(TestProject)

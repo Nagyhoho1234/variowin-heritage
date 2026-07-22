@@ -1,0 +1,216 @@
+// VarioWinReborn/src/gui/DataTabWidget.cpp
+#include "DataTabWidget.hpp"
+#include "Project.hpp"
+
+#include <QAbstractTableModel>
+#include <QComboBox>
+#include <QDoubleSpinBox>
+#include <QFileDialog>
+#include <QFormLayout>
+#include <QGroupBox>
+#include <QLabel>
+#include <QPushButton>
+#include <QSpinBox>
+#include <QTableView>
+#include <QVBoxLayout>
+#include <numeric>
+
+namespace {
+
+class DatasetTableModel : public QAbstractTableModel {
+    Q_OBJECT
+
+public:
+    explicit DatasetTableModel(QObject* parent = nullptr) : QAbstractTableModel(parent) {}
+
+    void setDataset(const vw::Dataset* dataset) {
+        beginResetModel();
+        dataset_ = dataset;
+        endResetModel();
+    }
+
+    int rowCount(const QModelIndex& = {}) const override {
+        return dataset_ ? static_cast<int>(dataset_->pointCount()) : 0;
+    }
+
+    int columnCount(const QModelIndex& = {}) const override { return 4; }
+
+    QVariant headerData(int section, Qt::Orientation orientation, int role) const override {
+        if (orientation != Qt::Horizontal || role != Qt::DisplayRole) {
+            return {};
+        }
+        static const QStringList headers = {"X", "Y", "Value", "Weight"};
+        return headers.value(section);
+    }
+
+    QVariant data(const QModelIndex& index, int role) const override {
+        if (!dataset_ || role != Qt::DisplayRole) {
+            return {};
+        }
+        const auto& p = dataset_->points()[static_cast<std::size_t>(index.row())];
+        switch (index.column()) {
+            case 0: return p.x;
+            case 1: return p.y;
+            case 2: return p.values.empty() ? QVariant() : QVariant(p.values[0]);
+            case 3: return p.weight;
+            default: return {};
+        }
+    }
+
+private:
+    const vw::Dataset* dataset_ = nullptr;
+};
+
+} // namespace
+
+DataTabWidget::DataTabWidget(Project* project, QWidget* parent)
+    : QWidget(parent), project_(project) {
+    browseButton_ = new QPushButton("Browse...", this);
+    statusLabel_ = new QLabel("No file loaded.", this);
+
+    xColumnCombo_ = new QComboBox(this);
+    xColumnCombo_->setObjectName("xColumnCombo");
+    yColumnCombo_ = new QComboBox(this);
+    yColumnCombo_->setObjectName("yColumnCombo");
+    valueColumnCombo_ = new QComboBox(this);
+    valueColumnCombo_->setObjectName("valueColumnCombo");
+
+    confirmButton_ = new QPushButton("Load", this);
+    confirmButton_->setEnabled(false);
+
+    tableView_ = new QTableView(this);
+    tableView_->setObjectName("dataTableView");
+    tableView_->setModel(new DatasetTableModel(tableView_));
+
+    numCellSizesSpin_ = new QSpinBox(this);
+    numCellSizesSpin_->setObjectName("numCellSizesSpin");
+    numCellSizesSpin_->setRange(1, 100);
+    numCellSizesSpin_->setValue(10);
+
+    minCellSizeSpin_ = new QDoubleSpinBox(this);
+    minCellSizeSpin_->setObjectName("minCellSizeSpin");
+    minCellSizeSpin_->setRange(0.01, 1e9);
+    minCellSizeSpin_->setValue(1.0);
+
+    maxCellSizeSpin_ = new QDoubleSpinBox(this);
+    maxCellSizeSpin_->setObjectName("maxCellSizeSpin");
+    maxCellSizeSpin_->setRange(0.01, 1e9);
+    maxCellSizeSpin_->setValue(10.0);
+
+    numOffsetsSpin_ = new QSpinBox(this);
+    numOffsetsSpin_->setObjectName("numOffsetsSpin");
+    numOffsetsSpin_->setRange(1, 20);
+    numOffsetsSpin_->setValue(4);
+
+    declusterButton_ = new QPushButton("Decluster", this);
+    declusterStatsLabel_ = new QLabel(this);
+    declusterStatsLabel_->setObjectName("declusterStatsLabel");
+
+    auto* columnForm = new QFormLayout;
+    columnForm->addRow("X column:", xColumnCombo_);
+    columnForm->addRow("Y column:", yColumnCombo_);
+    columnForm->addRow("Value column:", valueColumnCombo_);
+
+    auto* declusterForm = new QFormLayout;
+    declusterForm->addRow("Number of cell sizes:", numCellSizesSpin_);
+    declusterForm->addRow("Min cell size:", minCellSizeSpin_);
+    declusterForm->addRow("Max cell size:", maxCellSizeSpin_);
+    declusterForm->addRow("Origin offsets:", numOffsetsSpin_);
+
+    auto* declusterGroup = new QGroupBox("Cell Declustering", this);
+    auto* declusterLayout = new QVBoxLayout(declusterGroup);
+    declusterLayout->addLayout(declusterForm);
+    declusterLayout->addWidget(declusterButton_);
+    declusterLayout->addWidget(declusterStatsLabel_);
+
+    auto* layout = new QVBoxLayout(this);
+    layout->addWidget(browseButton_);
+    layout->addWidget(statusLabel_);
+    layout->addLayout(columnForm);
+    layout->addWidget(confirmButton_);
+    layout->addWidget(tableView_);
+    layout->addWidget(declusterGroup);
+
+    connect(browseButton_, &QPushButton::clicked, this, &DataTabWidget::browseForFile);
+    connect(confirmButton_, &QPushButton::clicked, this, &DataTabWidget::confirmLoad);
+    connect(declusterButton_, &QPushButton::clicked, this, &DataTabWidget::runDeclustering);
+}
+
+void DataTabWidget::browseForFile() {
+    const QString path = QFileDialog::getOpenFileName(this, "Open Data File");
+    if (!path.isEmpty()) {
+        openFile(path);
+    }
+}
+
+void DataTabWidget::openFile(const QString& path) {
+    QString error;
+    const QStringList names = peekGeoEasVariableNames(path, &error);
+    if (names.isEmpty()) {
+        statusLabel_->setText("Failed to read file: " + error);
+        confirmButton_->setEnabled(false);
+        return;
+    }
+
+    pendingFilePath_ = path;
+    xColumnCombo_->clear();
+    yColumnCombo_->clear();
+    valueColumnCombo_->clear();
+    xColumnCombo_->addItems(names);
+    yColumnCombo_->addItems(names);
+    valueColumnCombo_->addItems(names);
+
+    statusLabel_->setText("Ready to load: " + path);
+    confirmButton_->setEnabled(true);
+}
+
+void DataTabWidget::confirmLoad() {
+    QString error;
+    const bool ok = project_->loadGeoEas(pendingFilePath_, xColumnCombo_->currentIndex(),
+                                          yColumnCombo_->currentIndex(),
+                                          valueColumnCombo_->currentIndex(), &error);
+    if (!ok) {
+        statusLabel_->setText("Load failed: " + error);
+        return;
+    }
+
+    statusLabel_->setText("Loaded " + QString::number(project_->dataset()->pointCount()) +
+                           " points from " + pendingFilePath_);
+    refreshTable();
+}
+
+void DataTabWidget::runDeclustering() {
+    vw::geometry::CellDeclusterParams params;
+    params.numCellSizes = numCellSizesSpin_->value();
+    params.minCellSize = minCellSizeSpin_->value();
+    params.maxCellSize = maxCellSizeSpin_->value();
+    params.numOffsets = numOffsetsSpin_->value();
+
+    if (!project_->declusterCell(params)) {
+        declusterStatsLabel_->setText("Decluster failed: no data loaded.");
+        return;
+    }
+
+    const auto* result = project_->declusterResult();
+    const auto& points = project_->dataset()->points();
+    double naiveSum = 0.0;
+    for (const auto& p : points) {
+        naiveSum += p.values[0];
+    }
+    const double naiveMean = points.empty() ? 0.0 : naiveSum / static_cast<double>(points.size());
+
+    declusterStatsLabel_->setText(
+        QString("Naive mean: %1  Declustered mean: %2  (cell size %3)")
+            .arg(naiveMean)
+            .arg(result->declusteredMean)
+            .arg(result->bestCellSize));
+
+    refreshTable();
+}
+
+void DataTabWidget::refreshTable() {
+    auto* model = qobject_cast<DatasetTableModel*>(tableView_->model());
+    model->setDataset(project_->dataset());
+}
+
+#include "DataTabWidget.moc"

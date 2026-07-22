@@ -62,3 +62,20 @@ bool Project::computeVariogram(const vw::variogram::ComputeParams& params) {
     emit variogramChanged();
     return true;
 }
+
+QStringList peekGeoEasVariableNames(const QString& path, QString* errorMessage) {
+    try {
+        auto table = vw::io::readGeoEas(path.toStdString());
+        QStringList names;
+        names.reserve(static_cast<int>(table.variableNames.size()));
+        for (const auto& name : table.variableNames) {
+            names.push_back(QString::fromStdString(name));
+        }
+        return names;
+    } catch (const std::exception& e) {
+        if (errorMessage) {
+            *errorMessage = QString::fromStdString(e.what());
+        }
+        return {};
+    }
+}

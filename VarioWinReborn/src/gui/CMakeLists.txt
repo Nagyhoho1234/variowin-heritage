@@ -1,6 +1,7 @@
 add_library(vw_gui_widgets STATIC
     MainWindow.cpp
     Project.cpp
+    DataTabWidget.cpp
 )
 target_include_directories(vw_gui_widgets PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
