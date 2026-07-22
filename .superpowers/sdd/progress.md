@@ -87,3 +87,6 @@ Execution mode: sequential (4 tasks, shared files)
 - Task 2: complete (commit d2a974f, all 5 measures computed and validated against X1.VAR,
   Madogram formula confirmed correct on first try, no calibration needed). 19/19 passing.
 - Task 3: complete (commit 989be18, multi-direction + measure selector in Variogram tab). 19/19 passing.
+- Task 4: complete (commit e17654b, goodness-of-fit scoring in Model tab). Plan 5 (Multi-Measure
+  Variogram + Multi-Direction + Goodness of Fit) fully complete. Full clean-rebuild suite
+  19/19 passing.
