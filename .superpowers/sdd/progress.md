@@ -90,3 +90,8 @@ Execution mode: sequential (4 tasks, shared files)
 - Task 4: complete (commit e17654b, goodness-of-fit scoring in Model tab). Plan 5 (Multi-Measure
   Variogram + Multi-Direction + Goodness of Fit) fully complete. Full clean-rebuild suite
   19/19 passing.
+- Final review (Opus): Approve, 1 Medium + 1 Low finding, both fixed in commit f37d71c
+  (Project::variogramChanged now drives ModelTabWidget's fit-score refresh; measure-combo
+  order made compile-enforced via enum). Independently re-verified: 19/19 passing from a rebuild.
+
+## Plan 5 status: COMPLETE. 5 plans delivered this session total.
