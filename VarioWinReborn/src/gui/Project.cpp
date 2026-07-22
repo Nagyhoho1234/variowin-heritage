@@ -63,6 +63,11 @@ bool Project::computeVariogram(const vw::variogram::ComputeParams& params) {
     return true;
 }
 
+void Project::setModel(const vw::VariogramModel& model) {
+    model_ = model;
+    emit modelChanged();
+}
+
 QStringList peekGeoEasVariableNames(const QString& path, QString* errorMessage) {
     try {
         auto table = vw::io::readGeoEas(path.toStdString());

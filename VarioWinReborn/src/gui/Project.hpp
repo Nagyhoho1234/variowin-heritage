@@ -9,6 +9,7 @@
 #include "vw/geometry/cell_declustering.hpp"
 #include "vw/types/dataset.hpp"
 #include "vw/types/experimental_variogram.hpp"
+#include "vw/types/variogram_model.hpp"
 #include "vw/variogram/experimental_variogram.hpp"
 
 class Project : public QObject {
@@ -46,15 +47,22 @@ public:
         return variogram_ ? &*variogram_ : nullptr;
     }
 
+    void setModel(const vw::VariogramModel& model);
+
+    bool hasModel() const { return model_.has_value(); }
+    const vw::VariogramModel* model() const { return model_ ? &*model_ : nullptr; }
+
 signals:
     void datasetChanged();
     void declusterChanged();
     void variogramChanged();
+    void modelChanged();
 
 private:
     std::optional<vw::Dataset> dataset_;
     std::optional<vw::geometry::CellDeclusterResult> declusterResult_;
     std::optional<vw::ExperimentalVariogram> variogram_;
+    std::optional<vw::VariogramModel> model_;
 };
 
 // Reads just the title/variable-name header of a GeoEAS file, without loading

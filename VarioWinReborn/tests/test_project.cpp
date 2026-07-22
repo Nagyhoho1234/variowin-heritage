@@ -4,6 +4,7 @@
 
 #include "Project.hpp"
 #include "vw/geometry/cell_declustering.hpp"
+#include "vw/types/variogram_model.hpp"
 #include "vw/variogram/experimental_variogram.hpp"
 
 class TestProject : public QObject {
@@ -109,6 +110,26 @@ private slots:
         auto names = peekGeoEasVariableNames("fixtures/GOSSAN.DAT");
         QCOMPARE(names.size(), 7);
         QCOMPARE(names[0], QString("sample"));
+    }
+
+    void startsWithNoModel() {
+        Project project;
+        QVERIFY(!project.hasModel());
+    }
+
+    void setModelStoresItAndEmitsSignal() {
+        Project project;
+        QSignalSpy spy(&project, &Project::modelChanged);
+
+        vw::VariogramModel model;
+        model.setNugget(0.5);
+        model.addStructure(vw::NestedStructure{vw::ModelType::Spherical, 2.0, 100.0, 100.0, 0.0});
+        project.setModel(model);
+
+        QVERIFY(project.hasModel());
+        QCOMPARE(project.model()->nugget(), 0.5);
+        QCOMPARE(project.model()->structures().size(), std::size_t(1));
+        QCOMPARE(spy.count(), 1);
     }
 };
 
