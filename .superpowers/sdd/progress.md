@@ -47,3 +47,9 @@ Execution mode: sequential (4 tasks, all touch shared CMake files heavily)
 - Task 3: complete (commit e684ff8, Data tab widget). Full suite 13/13 passing.
 - Task 4: complete (commit a85ce95, LineChartWidget + Variogram tab + MainWindow assembly).
   Plan 2 (GUI Shell) fully complete. Full suite 15/15 passing.
+
+# Plan 3: Tab 3 Manual Model Fitting — Progress Ledger
+
+Plan: docs/superpowers/plans/2026-07-22-variowin-reborn-model-tab.md
+Fable review: passed (2 minor fixes applied)
+Execution mode: sequential (2 tasks, shared files)
