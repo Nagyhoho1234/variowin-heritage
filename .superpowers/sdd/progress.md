@@ -150,3 +150,5 @@ budget all independently verified correct, no fixes needed
 Execution mode: sequential (2 tasks), verified on BOTH Windows and Linux per task
 - Task 1: complete (commit a6b00b6, LM auto-fit). Both synthetic-recovery tests converged to
   true params within 1e-8 in 10 iterations, on both Windows and Linux. 23/23 passing.
+- Task 2: complete (commit 48132b7, Auto-fit button GUI wiring). Plan 8 (Univariate Auto-Fit)
+  fully complete. Clean-rebuild suite 23/23 passing on BOTH Windows and Linux.
