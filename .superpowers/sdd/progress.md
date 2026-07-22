@@ -141,3 +141,10 @@ Execution mode: sequential (2 tasks), verified on BOTH Windows and Linux per tas
 ## SESSION PAUSED here per user request (token budget). Remaining from "do all": auto-fit
 ## (Levenberg-Marquardt + cokriging), GDAL I/O (CSV/SHP/GeoPackage, GeoTIFF), packaging
 ## (Windows windeployqt+CPack, Linux AppImage/CPack DEB+TGZ, GEOS bundled in both).
+
+# Plan 8: Univariate Auto-Fit (Levenberg-Marquardt) — Progress Ledger
+
+Plan: docs/superpowers/plans/2026-07-22-variowin-reborn-autofit.md
+Fable review: GO -- LM algorithm, square reparameterization, numerical Jacobian, and iteration
+budget all independently verified correct, no fixes needed
+Execution mode: sequential (2 tasks), verified on BOTH Windows and Linux per task
