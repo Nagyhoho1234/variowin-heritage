@@ -20,18 +20,31 @@ assumed ones.
 **Tech Stack:** C++20, CMake ≥ 3.24, Qt6 (Core + Test components only — no Widgets/GUI in this
 plan), vcpkg toolchain.
 
-**Dependency map (for parallel scheduling):**
-- Task 1 is sequential and blocks everything else.
-- Tasks 2–5 (Dataset, Grid2D, ExperimentalVariogram, VariogramModel) depend only on Task 1 and
-  are mutually independent — parallel-safe as a group once Task 1 lands.
-- Task 6 (GeoEAS reader) depends on Task 2 (Dataset).
-- Task 7 (cell declustering) depends on Task 2 (Dataset).
-- Task 8 (experimental variogram computation) depends on Task 2 (Dataset) and Task 4
-  (ExperimentalVariogram).
-- Task 9 (GSLIB export) depends on Task 5 (VariogramModel).
-- Task 10 (Surfer `.GRD` reader/writer) depends on Task 3 (Grid2D).
-- Tasks 6, 7, 8, 9, 10 are mutually independent — parallel-safe as a group once their
-  respective Task-1-through-5 dependencies land.
+**Dependency map (for parallel scheduling) — corrected after fable-model plan review found the
+original version wrong (Task 6 was miscategorized as parallel with 8/9/10, when 8/9/10 all
+either link `vw_io_legacy` or edit a CMake file Task 6 creates):**
+- **Wave 1 (sequential, blocks everything):** Task 1.
+- **Wave 2 (parallel once Wave 1 lands; mutually independent):** Tasks 2, 3, 4, 5, 6. Task 6
+  (GeoEAS reader) does *not* depend on Task 2's `Dataset` type — it's a standalone raw-table
+  parser — so it belongs in this wave, not gated behind Task 2.
+- **Wave 3 (parallel once Wave 2 lands):**
+  - Task 7 (cell declustering) depends on Task 2 (`Dataset`).
+  - Task 8 (experimental variogram computation) depends on Task 2 (`Dataset`), Task 4
+    (`ExperimentalVariogram`), **and Task 6** (its test links the `vw_io_legacy` library and
+    reads the `PCA.DAT` fixture Task 6 copies in).
+  - Task 9 (GSLIB export) depends on Task 5 (`VariogramModel`) **and Task 6** (Task 9 Step 3
+    edits `src/io/CMakeLists.txt`, a file Task 6 creates).
+  - Task 10 (Surfer `.GRD` reader/writer) depends on Task 3 (`Grid2D`) **and Task 6** (Task 10
+    adds a source file to the `vw_io_legacy` library and edits
+    `src/io/legacy/CMakeLists.txt`, both owned by Task 6).
+
+**Shared-file coordination note:** within Wave 3, Task 7 and Task 8 both append one line to
+`src/core/CMakeLists.txt` (their own `add_subdirectory(...)` call). Those are the *only* two
+tasks in this plan that touch that specific file concurrently — if running them as genuinely
+parallel subagents (e.g. separate worktrees), serialize just that one-line append between them
+(apply whichever finishes first, then the other) rather than letting both write the whole file
+independently. Every other file touched by more than one task across this plan is touched by
+tasks in different waves, so ordinary wave sequencing already prevents collisions.
 
 ## Global Constraints
 
@@ -1576,7 +1589,9 @@ git commit -m "feat(vw_geometry): add cell declustering ported from GSLIB Reborn
 
 **Interfaces:**
 - Consumes: `vw::Dataset`/`vw::DataPoint` (Task 2), `vw::ExperimentalVariogram`/
-  `vw::DirectionalVariogram`/`vw::VariogramLagBin` (Task 4).
+  `vw::DirectionalVariogram`/`vw::VariogramLagBin` (Task 4), and the `vw_io_legacy` library +
+  `fixtures/PCA.DAT` from Task 6 (the test loads real data through `readGeoEas`, not a fabricated
+  fixture) — this task belongs in Wave 3, scheduled after Task 6 lands.
 - Produces: `vw::variogram::DirectionalParams { directionDeg, angleToleranceDeg }`,
   `vw::variogram::ComputeParams { lagSpacing, lagTolerance, numLags, directions }`,
   `vw::variogram::computeExperimentalVariogram(const Dataset&, int variableIndex,
@@ -1933,7 +1948,8 @@ git commit -m "feat(vw_variogram): add experimental variogram computation, calib
 
 **Interfaces:**
 - Consumes: `vw::VariogramModel`/`vw::NestedStructure`/`vw::ModelType`/`vw::gslibModelCode`
-  (Task 5).
+  (Task 5), and edits `src/io/CMakeLists.txt`, which Task 6 creates — this task belongs in
+  Wave 3, scheduled after Task 6 lands.
 - Produces: `vw::io::gslib::formatVariogramModel(const VariogramModel&) -> std::string`,
   producing the block format confirmed against `kt3d.par`
   (`C:\Codename_EpicFury\gslib2_opt\benchmark\...\kt3d.par`, or any `kt3d.par` in that repo):
@@ -1983,12 +1999,14 @@ private slots:
         QVERIFY(text.contains(" 90.0")); // ang1 = 90.0
     }
 
-    void directionNinetyNorthConvertsToGslibAzimuthZero() {
-        // Math 90deg (North) -> GSLIB compass azimuth: 90 - 90 = 0.
+    void directionThirtyConvertsToGslibAzimuthSixty() {
+        // Math 30deg -> GSLIB compass azimuth: 90 - 30 = 60. ang2/ang3 are always
+        // 0.0, so a distinctive non-zero ang1 is required to actually pin down
+        // which value is ang1 rather than coincidentally matching ang2/ang3.
         VariogramModel m;
-        m.addStructure(NestedStructure{ModelType::Spherical, 1.0, 5.0, 5.0, 90.0});
+        m.addStructure(NestedStructure{ModelType::Spherical, 1.0, 5.0, 5.0, 30.0});
         auto text = QString::fromStdString(formatVariogramModel(m));
-        QVERIFY(text.contains(" 0.0 ") || text.endsWith(" 0.0"));
+        QVERIFY(text.contains("60.0   0.0   0.0"));
     }
 
     void powerModelUsesCode4() {
@@ -2065,6 +2083,7 @@ std::string formatVariogramModel(const VariogramModel& model);
 #include "vw/io/gslib/variogram_export.hpp"
 
 #include <cmath>
+#include <iomanip>
 #include <sstream>
 
 namespace vw::io::gslib {
@@ -2079,26 +2098,46 @@ double toGslibAzimuth(double mathAngleDeg) {
     return az;
 }
 
+// std::ostringstream's default float formatting drops the trailing ".0" for
+// whole numbers (10.0 -> "10"), which breaks the fixed-format GSLIB par-file
+// convention every real .par file in this codebase's fixtures follows. Format
+// with fixed precision, then trim excess trailing zeros while always keeping
+// at least one digit after the decimal point.
+std::string formatNumber(double value) {
+    std::ostringstream ss;
+    ss << std::fixed << std::setprecision(6) << value;
+    std::string s = ss.str();
+    const std::size_t dot = s.find('.');
+    if (dot != std::string::npos) {
+        std::size_t lastNonZero = s.find_last_not_of('0');
+        if (lastNonZero == dot) {
+            lastNonZero = dot + 1;
+        }
+        s.erase(lastNonZero + 1);
+    }
+    return s;
+}
+
 } // namespace
 
 std::string formatVariogramModel(const VariogramModel& model) {
     std::ostringstream out;
-    out << model.structures().size() << "    " << model.nugget()
+    out << model.structures().size() << "    " << formatNumber(model.nugget())
         << "                       \\nst, nugget effect\n";
 
     for (const auto& s : model.structures()) {
         const double ang1 = toGslibAzimuth(s.angleDeg);
-        out << gslibModelCode(s.type) << "    " << s.sill << "  "
-            << ang1 << "   0.0   0.0             \\it,cc,ang1,ang2,ang3\n";
-        out << "         " << s.rangeMajor << "  " << s.rangeMinor << "  "
-            << s.rangeMajor << "        \\a_hmax, a_hmin, a_vert\n";
+        out << gslibModelCode(s.type) << "    " << formatNumber(s.sill) << "  "
+            << formatNumber(ang1) << "   0.0   0.0             \\it,cc,ang1,ang2,ang3\n";
+        out << "         " << formatNumber(s.rangeMajor) << "  "
+            << formatNumber(s.rangeMinor) << "  " << formatNumber(s.rangeMajor)
+            << "        \\a_hmax, a_hmin, a_vert\n";
     }
 
-    std::string result = out.str();
-    if (!result.empty() && result.back() == '\n') {
-        result.pop_back();
-    }
-    return result;
+    // Deliberately not trimming the trailing newline: every structure
+    // contributes exactly 2 newlines plus 1 for the nst/nugget line, and
+    // multipleStructuresEachGetOwnLinePair asserts that count directly.
+    return out.str();
 }
 
 } // namespace vw::io::gslib
@@ -2143,7 +2182,9 @@ git commit -m "feat(io/gslib): add variogram parameter export with azimuth conve
 - Modify: `VarioWinReborn/tests/CMakeLists.txt`
 
 **Interfaces:**
-- Consumes: `vw::Grid2D` (Task 3).
+- Consumes: `vw::Grid2D` (Task 3), and adds a source file to the `vw_io_legacy` library plus
+  edits `src/io/legacy/CMakeLists.txt`, both owned by Task 6 — this task belongs in Wave 3,
+  scheduled after Task 6 lands.
 - Produces: `vw::io::readSurferGrd(const std::string& path) -> Grid2D` and
   `vw::io::writeSurferGrd(const std::string& path, const Grid2D& grid)`, both throwing
   `std::runtime_error` on failure.
@@ -2434,6 +2475,19 @@ unresolved.
 `Grid2D` (Task 3) used identically by Task 10. `ExperimentalVariogram`/`DirectionalVariogram`/
 `VariogramLagBin` (Task 4) used identically by Task 8. `VariogramModel`/`NestedStructure`/
 `ModelType`/`gslibModelCode` (Task 5) used identically by Task 9. No signature drift found.
+
+**External review (fable model, full pass before execution):** found two real blocking issues,
+both fixed in this version — (1) the dependency map originally put Tasks 6-10 in one parallel
+wave, but 8/9/10 all depend on artifacts Task 6 creates (the `vw_io_legacy` library, a fixture
+copy, and CMake files Tasks 9/10 edit); corrected to a Wave 2 (2,3,4,5,6) / Wave 3 (7,8,9,10)
+split. (2) Task 9's `formatVariogramModel` used default `ostringstream` float formatting, which
+silently drops the trailing `.0` VarioWinReborn's own tests asserted on, and its trailing-newline
+trim made `multipleStructuresEachGetOwnLinePair`'s newline count wrong by one — both fixed by
+adding a `formatNumber()` helper with fixed-precision + trailing-zero trimming, and dropping the
+`pop_back()`. All other ground-truth values (X1.VAR pair counts, MODEL.GRD cell values, the
+hand-traced declustering example, GOSSAN.DAT/PCA.dat row counts) and both Fortran-source ports
+(`declus.f`, `gamv.f`) were independently verified against the actual files and confirmed
+correct.
 
 ---
 
