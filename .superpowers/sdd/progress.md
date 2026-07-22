@@ -44,3 +44,4 @@ Execution mode: sequential (4 tasks, all touch shared CMake files heavily)
 - Task 1: complete (commit b2be450, MainWindow shell)
 - Task 2: complete (commits 91f77cb, 5a5e7c3 -- Project model + debug-console/message-handler
   improvement requested by user mid-task). Full suite 12/12 passing.
+- Task 3: complete (commit e684ff8, Data tab widget). Full suite 13/13 passing.
