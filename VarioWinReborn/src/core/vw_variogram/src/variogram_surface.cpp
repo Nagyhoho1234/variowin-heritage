@@ -20,38 +20,23 @@ namespace {
 //
 // s = (h + halfExtent) / cellSize is h's position in cell-size units from
 // the grid's low edge; the nearest-cell index is s rounded to the nearest
-// integer, and for a NON-tie s (fractional part != 0.5) floor(s + 0.5)
-// ("round half up") gives that unambiguously. Ties need special handling:
-// computeVariogramSurface bins both (dx,dy) and its negation (-dx,-dy) for
-// every pair, and the two axis offsets for a negated lag satisfy the exact
-// identity s(-h) = (gridSize-1) - s(h). Writing c = gridSize-1 (always an
-// integer), the two must round to indices that sum to c for the surface to
-// stay point-symmetric, i.e. round(s) + round(c-s) == c. That holds for
-// every non-tie s automatically, but AT a tie (s = k+0.5) round-half-up
-// always rounds toward +infinity regardless of which side of the grid's
-// center (c/2) s is on -- so round(k+0.5)=k+1 while its mirror c-s is ALSO
-// pushed toward +infinity by the same rule instead of being pushed the
-// opposite way, breaking the identity. The fix used below only changes tie
-// handling: round away from the grid's center (c/2) instead of always up,
-// which restores round(s) + round(c-s) == c at ties too, while leaving
-// every non-tie s (including every value in matchesHandTracedValues, which
-// contains no exact half-cell ties) identical to plain nearest-rounding.
-// Verified against the gridSize=5 four-point dataset in
-// surfaceIsPointSymmetric, whose C-D pair has dy=-15 (s=0.5, an exact tie
-// with cellSize=10) and previously landed off-by-one from its mirror cell.
+// integer, and floor(s + 0.5) ("round half up") gives that unambiguously,
+// including at exact ties (s = k+0.5). Earlier versions of this function
+// tried to independently round both (dx,dy) and its negation (-dx,-dy) here,
+// which meant ties needed special-case handling to keep the two results
+// summing to gridSize-1 (see below) -- but that tie logic was itself broken
+// exactly at the grid's center tie (s = c/2), where both a lag and its
+// negation are ties and round the SAME way instead of oppositely. Plain
+// rounding is safe now because the caller (computeVariogramSurface) no
+// longer independently re-bins the negated offset at all: it rounds
+// (dx,dy) once and derives the mirror cell's index directly as
+// (gridSize-1-ix, gridSize-1-iy), which sums to gridSize-1 by construction
+// for every ix/iy in [0, gridSize), tie or not. This function's only job is
+// to bin ONE offset to its nearest cell.
 // Returns -1 if h falls outside the grid's extent for that axis.
 int cellIndexForOffset(double h, double halfExtent, double cellSize, int gridSize) {
     const double s = (h + halfExtent) / cellSize;
-    const double c = static_cast<double>(gridSize - 1);
-    const double frac = s - std::floor(s);
-    int idx;
-    if (std::abs(frac - 0.5) < 1e-9) {
-        // Exact tie: round away from the grid's center so the mirrored
-        // offset (c - s, also an exact tie) rounds the opposite way.
-        idx = (s < c / 2.0) ? static_cast<int>(std::floor(s)) : static_cast<int>(std::ceil(s));
-    } else {
-        idx = static_cast<int>(std::floor(s + 0.5));
-    }
+    const int idx = static_cast<int>(std::floor(s + 0.5));
     if (idx < 0 || idx >= gridSize) {
         return -1;
     }
@@ -78,13 +63,8 @@ vw::Grid2D computeVariogramSurface(const Dataset& dataset, int variableIndex,
     const auto& points = dataset.points();
     const auto vi = static_cast<std::size_t>(variableIndex);
 
-    auto accumulate = [&](double dx, double dy, double weight, double diffSq) {
-        const int ix = cellIndexForOffset(dx, params.halfExtent, cellSize, params.gridSize);
-        const int iy = cellIndexForOffset(dy, params.halfExtent, cellSize, params.gridSize);
-        if (ix < 0 || iy < 0) {
-            return;
-        }
-        const std::size_t idx = static_cast<std::size_t>(iy) * n + static_cast<std::size_t>(ix);
+    auto accumulateAt = [&](std::size_t ix, std::size_t iy, double weight, double diffSq) {
+        const std::size_t idx = iy * n + ix;
         sumWSq[idx] += weight * diffSq;
         sumW[idx] += weight;
         count[idx] += 1;
@@ -98,8 +78,25 @@ vw::Grid2D computeVariogramSurface(const Dataset& dataset, int variableIndex,
             const double diffSq = diff * diff;
             const double weight = points[i].weight * points[j].weight;
 
-            accumulate(dx, dy, weight, diffSq);
-            accumulate(-dx, -dy, weight, diffSq);
+            // Bin (dx,dy) once, then derive the mirror cell for its
+            // negation (-dx,-dy) by index reflection rather than
+            // independently re-binning it: reflecting guarantees
+            // ix+mirrorIx == gridSize-1 (and likewise for iy) for every
+            // in-range ix/iy, keeping the surface point-symmetric even at
+            // grid-center ties, which independent rebinning could not.
+            const int ix = cellIndexForOffset(dx, params.halfExtent, cellSize, params.gridSize);
+            const int iy = cellIndexForOffset(dy, params.halfExtent, cellSize, params.gridSize);
+            if (ix < 0 || iy < 0) {
+                // Out of extent: matches prior behavior where an
+                // out-of-range lag (and thus its negation) contributes
+                // nothing.
+                continue;
+            }
+            accumulateAt(static_cast<std::size_t>(ix), static_cast<std::size_t>(iy), weight, diffSq);
+
+            const std::size_t mirrorIx = static_cast<std::size_t>(params.gridSize - 1 - ix);
+            const std::size_t mirrorIy = static_cast<std::size_t>(params.gridSize - 1 - iy);
+            accumulateAt(mirrorIx, mirrorIy, weight, diffSq);
         }
     }
 

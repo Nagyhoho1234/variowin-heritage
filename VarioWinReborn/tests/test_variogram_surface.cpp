@@ -79,6 +79,39 @@ private slots:
         }
     }
 
+    void surfaceIsPointSymmetricWithEvenGridSize() {
+        // Regression test for the even-gridSize point-symmetry bug: with an
+        // even gridSize, c = gridSize-1 is odd, so any axis-aligned pair
+        // (dx==0 or dy==0, common with real/gridded data) lands exactly on
+        // the grid-center tie (s = c/2) for that axis. The old
+        // independent-rounding-plus-tie-special-case implementation broke
+        // point symmetry at exactly this tie; the mirror-derivation fix
+        // must not. The first two points here share an x-coordinate
+        // (dx=0), directly exercising that case.
+        Dataset ds({"v"}, {
+            {0.0, 0.0, {2.0}, 1.0}, {0.0, 6.0, {5.0}, 1.0},
+            {8.0, -3.0, {1.0}, 1.0}, {-5.0, 10.0, {8.0}, 1.0},
+        });
+        SurfaceComputeParams params;
+        params.halfExtent = 20.0;
+        params.gridSize = 4;
+
+        auto grid = computeVariogramSurface(ds, 0, params);
+
+        for (std::size_t iy = 0; iy < grid.ny(); ++iy) {
+            for (std::size_t ix = 0; ix < grid.nx(); ++ix) {
+                const std::size_t mirrorIx = grid.nx() - 1 - ix;
+                const std::size_t mirrorIy = grid.ny() - 1 - iy;
+                const double v = grid.at(ix, iy);
+                const double mv = grid.at(mirrorIx, mirrorIy);
+                const bool bothBlank =
+                    (qAbs(v - Grid2D::blankValue()) < 1e30) &&
+                    (qAbs(mv - Grid2D::blankValue()) < 1e30);
+                QVERIFY(bothBlank || qAbs(v - mv) < 1e-9);
+            }
+        }
+    }
+
     void throwsOnDegenerateGridSize() {
         Dataset ds({"v"}, {{0.0, 0.0, {1.0}, 1.0}, {1.0, 1.0, {1.0}, 1.0}});
         SurfaceComputeParams params;
