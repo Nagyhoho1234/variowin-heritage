@@ -161,3 +161,12 @@ if(WIN32)
     set_tests_properties(ModelTabWidgetTest PROPERTIES
         ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH};QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORM_PLUGIN_PATH=${_qt_plugin_dir}/platforms;QT_PLUGIN_PATH=${_qt_plugin_dir}")
 endif()
+
+add_executable(test_pixel_map_widget test_pixel_map_widget.cpp)
+target_link_libraries(test_pixel_map_widget PRIVATE vw_gui_widgets Qt6::Test)
+add_test(NAME PixelMapWidgetTest COMMAND test_pixel_map_widget)
+
+if(WIN32)
+    set_tests_properties(PixelMapWidgetTest PROPERTIES
+        ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH};QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORM_PLUGIN_PATH=${_qt_plugin_dir}/platforms;QT_PLUGIN_PATH=${_qt_plugin_dir}")
+endif()
