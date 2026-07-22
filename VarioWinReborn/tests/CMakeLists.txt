@@ -86,3 +86,21 @@ add_test(NAME VariogramComputationTest COMMAND test_variogram_computation
 if(WIN32)
     set_tests_properties(VariogramComputationTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
 endif()
+
+add_executable(test_main_window test_main_window.cpp)
+target_link_libraries(test_main_window PRIVATE vw_gui_widgets Qt6::Test)
+add_test(NAME MainWindowTest COMMAND test_main_window)
+
+if(WIN32)
+    # QMainWindow-based tests need a real QGuiApplication platform plugin
+    # ("offscreen" here), and Qt only auto-discovers qt.conf/the plugins
+    # directory when it sits next to the running executable (via
+    # windeployqt). Our test binaries live in build/bin/Debug, not next to
+    # Qt6Core.dll, so QT_QPA_PLATFORM=offscreen alone is not enough — Qt
+    # fails with "Could not find the Qt platform plugin 'offscreen'".
+    # Point it at the plugins directory explicitly.
+    get_filename_component(_qt_root_dir "${_qt_bin_dir}" DIRECTORY)
+    set(_qt_plugin_dir "${_qt_root_dir}/plugins")
+    set_tests_properties(MainWindowTest PROPERTIES
+        ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH};QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORM_PLUGIN_PATH=${_qt_plugin_dir}/platforms;QT_PLUGIN_PATH=${_qt_plugin_dir}")
+endif()

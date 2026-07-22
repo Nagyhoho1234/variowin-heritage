@@ -1,0 +1,12 @@
+add_library(vw_gui_widgets STATIC
+    MainWindow.cpp
+)
+target_include_directories(vw_gui_widgets PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+)
+target_link_libraries(vw_gui_widgets PUBLIC Qt6::Widgets)
+
+add_executable(VarioWinReborn WIN32
+    main.cpp
+)
+target_link_libraries(VarioWinReborn PRIVATE vw_gui_widgets Qt6::Widgets)
