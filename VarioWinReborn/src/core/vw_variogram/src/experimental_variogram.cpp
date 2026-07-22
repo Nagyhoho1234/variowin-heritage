@@ -45,6 +45,13 @@ vw::ExperimentalVariogram computeExperimentalVariogram(const Dataset& dataset,
         std::vector<double> sumW(static_cast<std::size_t>(params.numLags), 0.0);
         std::vector<std::size_t> count(static_cast<std::size_t>(params.numLags), 0);
 
+        // New accumulators for tail("-h")/head("+h") stats and madogram:
+        std::vector<double> sumTail(static_cast<std::size_t>(params.numLags), 0.0);
+        std::vector<double> sumTailSq(static_cast<std::size_t>(params.numLags), 0.0);
+        std::vector<double> sumHead(static_cast<std::size_t>(params.numLags), 0.0);
+        std::vector<double> sumHeadSq(static_cast<std::size_t>(params.numLags), 0.0);
+        std::vector<double> sumAbsDiff(static_cast<std::size_t>(params.numLags), 0.0);
+
         for (std::size_t i = 0; i < n; ++i) {
             for (std::size_t j = i + 1; j < n; ++j) {
                 const double dx = points[j].x - points[i].x;
@@ -65,13 +72,34 @@ vw::ExperimentalVariogram computeExperimentalVariogram(const Dataset& dataset,
 
                 const double wi = points[i].weight;
                 const double wj = points[j].weight;
-                const double diff = points[i].values[vi] - points[j].values[vi];
                 const double pairWeight = wi * wj;
 
-                sumH[static_cast<std::size_t>(bin)] += h;
-                sumWSq[static_cast<std::size_t>(bin)] += pairWeight * diff * diff;
-                sumW[static_cast<std::size_t>(bin)] += pairWeight;
-                count[static_cast<std::size_t>(bin)] += 1;
+                // Canonicalize tail/head by direction: head is the point
+                // reached by moving along +direction from tail. For h==0 the
+                // direction is undefined; keep i as tail arbitrarily (doesn't
+                // affect the symmetric derived formulas -- see plan header).
+                double zTail = points[i].values[vi];
+                double zHead = points[j].values[vi];
+                if (h > 0.0) {
+                    const double alongDirection = dx * ux + dy * uy;
+                    if (alongDirection < 0.0) {
+                        std::swap(zTail, zHead);
+                    }
+                }
+
+                const double diff = points[i].values[vi] - points[j].values[vi];
+                const std::size_t ubin = static_cast<std::size_t>(bin);
+
+                sumH[ubin] += h;
+                sumWSq[ubin] += pairWeight * diff * diff;
+                sumW[ubin] += pairWeight;
+                count[ubin] += 1;
+
+                sumTail[ubin] += pairWeight * zTail;
+                sumTailSq[ubin] += pairWeight * zTail * zTail;
+                sumHead[ubin] += pairWeight * zHead;
+                sumHeadSq[ubin] += pairWeight * zHead * zHead;
+                sumAbsDiff[ubin] += pairWeight * std::abs(zHead - zTail);
             }
         }
 
@@ -83,6 +111,25 @@ vw::ExperimentalVariogram computeExperimentalVariogram(const Dataset& dataset,
             lag.pairCount = count[uk];
             lag.meanDistance = (count[uk] > 0) ? (sumH[uk] / count[uk]) : 0.0;
             lag.variogramValue = (sumW[uk] > 0.0) ? (sumWSq[uk] / (2.0 * sumW[uk])) : 0.0;
+
+            if (sumW[uk] > 0.0) {
+                lag.meanTail = sumTail[uk] / sumW[uk];
+                lag.meanHead = sumHead[uk] / sumW[uk];
+                lag.varTail = (sumTailSq[uk] / sumW[uk]) - (lag.meanTail * lag.meanTail);
+                lag.varHead = (sumHeadSq[uk] / sumW[uk]) - (lag.meanHead * lag.meanHead);
+                lag.madogramValue = sumAbsDiff[uk] / (2.0 * sumW[uk]);
+
+                const double avgVar = (lag.varTail + lag.varHead) / 2.0;
+                const double meanDiff = lag.meanTail - lag.meanHead;
+                lag.covarianceValue = avgVar + (meanDiff * meanDiff) / 2.0 - lag.variogramValue;
+
+                const double denom = std::sqrt(lag.varTail * lag.varHead);
+                if (denom > 0.0) {
+                    lag.correlogramValue = lag.covarianceValue / denom;
+                    lag.stdVariogramValue = lag.variogramValue / denom;
+                }
+            }
+
             directional.lags.push_back(lag);
         }
         result.addDirection(directional);

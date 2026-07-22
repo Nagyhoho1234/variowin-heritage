@@ -1,5 +1,6 @@
 // VarioWinReborn/tests/test_variogram_computation.cpp
 #include <QtTest>
+#include <cmath>
 #include <fstream>
 #include <sstream>
 
@@ -166,6 +167,66 @@ private slots:
         auto result = computeExperimentalVariogram(ds, 0, params);
         QCOMPARE(result.directions()[0].lags[0].pairCount, std::size_t(1));
         QVERIFY(qAbs(result.directions()[0].lags[0].variogramValue - 2.0) < 1e-9); // (3-1)^2/2
+    }
+
+    void matchesX1VarDerivedMeasuresAtDirectionZero() {
+        auto ds = loadPcaAsX1Dataset();
+
+        ComputeParams params;
+        params.lagSpacing = 8400.0;
+        params.numLags = 2;
+        params.directions = {DirectionalParams{0.0, 22.5}};
+
+        auto result = computeExperimentalVariogram(ds, 0, params);
+        const auto& lags = result.directions()[0].lags;
+
+        // Lag 0. Tolerances are relative to the derivation's own rounding
+        // (see Task 2's Global Constraints note on tail/head labeling) plus
+        // the printed 6-sig-fig precision of X1.VAR itself.
+        QVERIFY(qAbs(lags[0].covarianceValue - 3607.99) < 1.0);
+        QVERIFY(qAbs(lags[0].correlogramValue - 0.332006) < 0.001);
+        QVERIFY(qAbs(lags[0].stdVariogramValue - 0.743245) < 0.001);
+
+        // Lag 1, independent confirmation of the same three formulas.
+        QVERIFY(qAbs(lags[1].covarianceValue - 3477.61) < 1.0);
+        QVERIFY(qAbs(lags[1].correlogramValue - 0.236943) < 0.001);
+        QVERIFY(qAbs(lags[1].stdVariogramValue - 0.780240) < 0.001);
+    }
+
+    void matchesX1VarMadogramAtDirectionZero() {
+        auto ds = loadPcaAsX1Dataset();
+
+        ComputeParams params;
+        params.lagSpacing = 8400.0;
+        params.numLags = 2;
+        params.directions = {DirectionalParams{0.0, 22.5}};
+
+        auto result = computeExperimentalVariogram(ds, 0, params);
+        const auto& lags = result.directions()[0].lags;
+
+        // Madogram's exact formula wasn't independently confirmed by hand the
+        // way covariance/correlogram/std-variogram were (see plan header) --
+        // this is the acceptance test for it. If this fails, see Step 6's
+        // calibration note before assuming the surrounding code is wrong.
+        QVERIFY(qAbs(lags[0].madogramValue - 55.3928) < 1.0);
+        QVERIFY(qAbs(lags[1].madogramValue - 54.8157) < 1.0);
+    }
+
+    void covarianceIsZeroWhenNoPairsInBin() {
+        // Uses std::isnan -- needs <cmath> included in this test file (add it
+        // near the top alongside the other includes if not already present).
+        Dataset ds({"v"}, {{0.0, 0.0, {1.0}, 1.0}});
+        ComputeParams params;
+        params.lagSpacing = 10.0;
+        params.numLags = 2;
+        params.directions = {DirectionalParams{0.0, 22.5}};
+
+        auto result = computeExperimentalVariogram(ds, 0, params);
+        // Single point -> zero pairs in every bin. Must not divide by zero /
+        // produce NaN.
+        QCOMPARE(result.directions()[0].lags[0].pairCount, std::size_t(0));
+        QVERIFY(!std::isnan(result.directions()[0].lags[0].covarianceValue));
+        QVERIFY(!std::isnan(result.directions()[0].lags[0].correlogramValue));
     }
 };
 
