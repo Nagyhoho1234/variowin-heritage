@@ -77,3 +77,12 @@ add_test(NAME CellDeclusteringTest COMMAND test_cell_declustering)
 if(WIN32)
     set_tests_properties(CellDeclusteringTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
 endif()
+
+add_executable(test_variogram_computation test_variogram_computation.cpp)
+target_link_libraries(test_variogram_computation PRIVATE vw_variogram vw_io_legacy Qt6::Test)
+add_test(NAME VariogramComputationTest COMMAND test_variogram_computation
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+
+if(WIN32)
+    set_tests_properties(VariogramComputationTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
+endif()
