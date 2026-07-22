@@ -50,6 +50,23 @@ private slots:
         QVERIFY_THROWS_EXCEPTION(std::runtime_error, declusterPolygon(ds));
     }
 
+    void throwsCleanlyOnCollinearPoints() {
+        // Collinear points -> zero-area convex hull -> every clipped Voronoi
+        // cell has zero area -> sumAreas <= 0.0, which throws mid-try-block
+        // *after* the success-path sitePoints cleanup loop has already run.
+        // Regression test for a double-free: the catch block used to destroy
+        // the same already-destroyed sitePoints a second time. This must
+        // throw std::runtime_error cleanly, not crash.
+        Dataset ds({"v"}, {
+            {0.0, 0.0, {1.0}, 1.0},
+            {1.0, 1.0, {1.0}, 1.0},
+            {2.0, 2.0, {1.0}, 1.0},
+            {3.0, 3.0, {1.0}, 1.0},
+        });
+
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, declusterPolygon(ds));
+    }
+
     void weightsSumToPointCount() {
         Dataset ds({"v"}, {
             {0.0, 0.0, {1.0}, 1.0},

@@ -77,23 +77,40 @@ std::vector<double> declusterPolygon(const Dataset& dataset) {
             GEOSCoordSequence* seq = GEOSCoordSeq_create_r(ctx, 1, 2);
             if (!seq) throwGeosError("failed to create coordinate sequence");
             GEOSCoordSeq_setXY_r(ctx, seq, 0, points[i].x, points[i].y);
-            sitePoints[i] = GEOSGeom_createPoint_r(ctx, seq); // takes ownership of seq
-            if (!sitePoints[i]) throwGeosError("failed to create point geometry");
+            sitePoints[i] = GEOSGeom_createPoint_r(ctx, seq); // takes ownership of seq on success only
+            if (!sitePoints[i]) {
+                // On failure, createPoint did NOT take ownership of seq -- free it
+                // ourselves before throwing, or it leaks.
+                GEOSCoordSeq_destroy_r(ctx, seq);
+                throwGeosError("failed to create point geometry");
+            }
         }
 
         // GEOSGeom_createCollection_r takes ownership of each element geometry
         // in the array, so clone the sites first -- the originals are still
         // needed below for the per-cell GEOSCovers_r checks.
-        std::vector<GEOSGeometry*> siteCopiesForCollection(n);
-        for (std::size_t i = 0; i < n; ++i) {
-            siteCopiesForCollection[i] = GEOSGeom_clone_r(ctx, sitePoints[i]);
-            if (!siteCopiesForCollection[i]) throwGeosError("failed to clone a site point");
+        std::vector<GEOSGeometry*> siteCopiesForCollection(n, nullptr);
+        GEOSGeometry* collection = nullptr;
+        try {
+            for (std::size_t i = 0; i < n; ++i) {
+                siteCopiesForCollection[i] = GEOSGeom_clone_r(ctx, sitePoints[i]);
+                if (!siteCopiesForCollection[i]) throwGeosError("failed to clone a site point");
+            }
+            collection = GEOSGeom_createCollection_r(ctx, GEOS_MULTIPOINT,
+                                                       siteCopiesForCollection.data(),
+                                                       static_cast<unsigned int>(n));
+            if (!collection) throwGeosError("failed to build the site MultiPoint");
+        } catch (...) {
+            // GEOSGeom_createCollection_r only takes ownership of the clones on
+            // success. On any failure above -- a clone failing partway through,
+            // or the collection call itself failing -- destroy whichever clones
+            // were already created so they don't leak.
+            for (GEOSGeometry* clone : siteCopiesForCollection) {
+                if (clone) GEOSGeom_destroy_r(ctx, clone);
+            }
+            throw;
         }
-        OwnedGeom multiPoint(
-            ctx, GEOSGeom_createCollection_r(ctx, GEOS_MULTIPOINT,
-                                              siteCopiesForCollection.data(),
-                                              static_cast<unsigned int>(n)));
-        if (!multiPoint.get()) throwGeosError("failed to build the site MultiPoint");
+        OwnedGeom multiPoint(ctx, collection);
 
         OwnedGeom hull(ctx, GEOSConvexHull_r(ctx, multiPoint.get()));
         if (!hull.get()) throwGeosError("failed to compute the convex hull");
@@ -131,8 +148,9 @@ std::vector<double> declusterPolygon(const Dataset& dataset) {
             }
         }
 
-        for (auto* p : sitePoints) {
+        for (auto*& p : sitePoints) {
             GEOSGeom_destroy_r(ctx, p);
+            p = nullptr;
         }
 
         double sumAreas = 0.0;
