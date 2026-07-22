@@ -84,3 +84,5 @@ Plan: docs/superpowers/plans/2026-07-22-variowin-reborn-multi-measure-variogram.
 Fable review: GO, formulas independently re-derived and confirmed, 3 minor fixes applied
 Execution mode: sequential (4 tasks, shared files)
 - Task 1: complete (commit 7d2adc8, VariogramLagBin extended). 19/19 passing.
+- Task 2: complete (commit d2a974f, all 5 measures computed and validated against X1.VAR,
+  Madogram formula confirmed correct on first try, no calibration needed). 19/19 passing.
