@@ -204,3 +204,11 @@ add_test(NAME GeosSmokeTest COMMAND test_geos_smoke)
 if(WIN32)
     set_tests_properties(GeosSmokeTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
 endif()
+
+add_executable(test_auto_fit test_auto_fit.cpp)
+target_link_libraries(test_auto_fit PRIVATE vw_model Qt6::Test)
+add_test(NAME AutoFitTest COMMAND test_auto_fit)
+
+if(WIN32)
+    set_tests_properties(AutoFitTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
+endif()

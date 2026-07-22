@@ -2,3 +2,4 @@
 add_subdirectory(vw_types)
 add_subdirectory(vw_geometry)
 add_subdirectory(vw_variogram)
+add_subdirectory(vw_model)
