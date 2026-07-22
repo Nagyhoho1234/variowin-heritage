@@ -58,6 +58,25 @@ private slots:
         QCOMPARE(img.width(), 2);
     }
 
+    void verticalFlipPutsMaxYAtTopOfImage() {
+        // Grid2D convention: iy=0 is ymin (south). On-screen, north (max Y)
+        // should render at the top of the image (image row 0).
+        Grid2D grid(1, 2, 0.0, 0.0, 1.0, 1.0);
+        grid.set(0, 0, 0.0);   // iy=0 = south = min value
+        grid.set(0, 1, 100.0); // iy=1 = north = max value
+
+        PixelMapWidget widget;
+        widget.setGrid(&grid);
+        const QImage img = widget.renderToImage();
+
+        // Top of the image (row 0) must show north = the max-value color (more red than blue).
+        const QColor top = img.pixelColor(0, 0);
+        QVERIFY(top.red() > top.blue());
+        // Bottom of the image (row 1) must show south = the min-value color (more blue than red).
+        const QColor bottom = img.pixelColor(0, 1);
+        QVERIFY(bottom.blue() > bottom.red());
+    }
+
     void paintsWithoutCrashing() {
         Grid2D grid(3, 3, 0.0, 0.0, 1.0, 1.0);
         for (std::size_t iy = 0; iy < 3; ++iy) {

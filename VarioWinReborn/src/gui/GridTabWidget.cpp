@@ -73,6 +73,11 @@ GridTabWidget::GridTabWidget(Project* project, QWidget* parent)
             &GridTabWidget::browseAndExportModel);
 }
 
+GridTabWidget::~GridTabWidget() {
+    loadedGridView_->setGrid(nullptr);
+    modelGridView_->setGrid(nullptr);
+}
+
 bool GridTabWidget::loadGrid(const QString& path) {
     try {
         loadedGrid_ = vw::io::readSurferGrd(path.toStdString());
@@ -95,8 +100,13 @@ bool GridTabWidget::showModelSurface() {
         return false;
     }
 
-    modelGrid_ = vw::rasterizeModelToGrid(*project_->model(), halfExtentSpin_->value(),
-                                           gridSizeSpin_->value());
+    try {
+        modelGrid_ = vw::rasterizeModelToGrid(*project_->model(), halfExtentSpin_->value(),
+                                               gridSizeSpin_->value());
+    } catch (const std::exception& e) {
+        statusLabel_->setText("Failed to rasterize: " + QString::fromStdString(e.what()));
+        return false;
+    }
     hasModelGrid_ = true;
     modelGridView_->setGrid(&modelGrid_);
     statusLabel_->setText("Rasterized current model.");

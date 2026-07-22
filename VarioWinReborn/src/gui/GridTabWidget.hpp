@@ -17,6 +17,7 @@ class GridTabWidget : public QWidget {
 
 public:
     explicit GridTabWidget(Project* project, QWidget* parent = nullptr);
+    ~GridTabWidget();
 
 public slots:
     // Testable, no dialog. Returns false on read failure.
