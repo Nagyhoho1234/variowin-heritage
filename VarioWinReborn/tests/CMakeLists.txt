@@ -19,3 +19,11 @@ add_test(NAME DatasetTest COMMAND test_dataset)
 if(WIN32)
     set_tests_properties(DatasetTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
 endif()
+
+add_executable(test_grid2d test_grid2d.cpp)
+target_link_libraries(test_grid2d PRIVATE vw_types Qt6::Test)
+add_test(NAME Grid2DTest COMMAND test_grid2d)
+
+if(WIN32)
+    set_tests_properties(Grid2DTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
+endif()
