@@ -212,3 +212,11 @@ add_test(NAME AutoFitTest COMMAND test_auto_fit)
 if(WIN32)
     set_tests_properties(AutoFitTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
 endif()
+
+add_executable(test_gdal_smoke test_gdal_smoke.cpp)
+target_link_libraries(test_gdal_smoke PRIVATE GDAL::GDAL Qt6::Test)
+add_test(NAME GdalSmokeTest COMMAND test_gdal_smoke)
+
+if(WIN32)
+    set_tests_properties(GdalSmokeTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
+endif()
