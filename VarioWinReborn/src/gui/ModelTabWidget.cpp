@@ -4,6 +4,7 @@
 #include "Project.hpp"
 
 #include "vw/io/gslib/variogram_export.hpp"
+#include "vw/model/auto_fit.hpp"
 
 #include <QComboBox>
 #include <QDoubleSpinBox>
@@ -50,9 +51,16 @@ ModelTabWidget::ModelTabWidget(Project* project, QWidget* parent)
     structureTable_->horizontalHeader()->setStretchLastSection(true);
     structureTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
 
+    maxLagSpin_ = new QDoubleSpinBox(this);
+    maxLagSpin_->setObjectName("maxLagSpin");
+    maxLagSpin_->setRange(0.0, 1e9);
+    maxLagSpin_->setValue(0.0); // 0 = no limit, fit against every available lag
+    maxLagSpin_->setToolTip("Maximum lag distance to include in the fit (0 = no limit)");
+
     addButton_ = new QPushButton("Add Structure", this);
     removeButton_ = new QPushButton("Remove Selected", this);
     exportButton_ = new QPushButton("Export to GSLIB...", this);
+    autoFitButton_ = new QPushButton("Auto-fit", this);
     statusLabel_ = new QLabel(this);
 
     chart_ = new LineChartWidget(this);
@@ -65,11 +73,13 @@ ModelTabWidget::ModelTabWidget(Project* project, QWidget* parent)
 
     auto* nuggetForm = new QFormLayout;
     nuggetForm->addRow("Nugget:", nuggetSpin_);
+    nuggetForm->addRow("Max lag (0=all):", maxLagSpin_);
 
     auto* buttonRow = new QHBoxLayout;
     buttonRow->addWidget(addButton_);
     buttonRow->addWidget(removeButton_);
     buttonRow->addWidget(exportButton_);
+    buttonRow->addWidget(autoFitButton_);
 
     auto* layout = new QVBoxLayout(this);
     layout->addLayout(nuggetForm);
@@ -84,6 +94,7 @@ ModelTabWidget::ModelTabWidget(Project* project, QWidget* parent)
     connect(addButton_, &QPushButton::clicked, this, &ModelTabWidget::addStructure);
     connect(removeButton_, &QPushButton::clicked, this, &ModelTabWidget::removeSelectedStructure);
     connect(exportButton_, &QPushButton::clicked, this, &ModelTabWidget::browseAndExport);
+    connect(autoFitButton_, &QPushButton::clicked, this, &ModelTabWidget::runAutoFit);
     connect(project_, &Project::variogramChanged, this, &ModelTabWidget::refreshChart);
 }
 
@@ -229,4 +240,56 @@ void ModelTabWidget::browseAndExport() {
     if (!path.isEmpty()) {
         exportToGslibFile(path);
     }
+}
+
+bool ModelTabWidget::runAutoFit() {
+    if (!project_->hasVariogram() || project_->variogram()->directions().empty()) {
+        statusLabel_->setText("Auto-fit failed: compute a variogram in the Variogram tab first.");
+        return false;
+    }
+    if (structureTable_->rowCount() == 0) {
+        statusLabel_->setText("Auto-fit failed: add at least one structure first.");
+        return false;
+    }
+
+    vw::model::AutoFitParams params;
+    params.initialNugget = nuggetSpin_->value();
+    params.maxLag = maxLagSpin_->value();
+
+    for (int row = 0; row < structureTable_->rowCount(); ++row) {
+        auto* typeCombo = qobject_cast<QComboBox*>(structureTable_->cellWidget(row, kColumnType));
+        auto* sillSpin =
+            qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnSill));
+        auto* rangeSpin =
+            qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnRange));
+        params.structures.push_back({modelTypeForComboIndex(typeCombo->currentIndex()),
+                                      sillSpin->value(), rangeSpin->value()});
+    }
+
+    vw::model::AutoFitResult result;
+    try {
+        result = vw::model::autoFitUnivariate(project_->variogram()->directions()[0], params);
+    } catch (const std::exception& e) {
+        statusLabel_->setText("Auto-fit failed: " + QString::fromStdString(e.what()));
+        return false;
+    }
+
+    nuggetSpin_->setValue(result.model.nugget());
+    for (int row = 0; row < structureTable_->rowCount(); ++row) {
+        auto* sillSpin =
+            qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnSill));
+        auto* rangeSpin =
+            qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnRange));
+        sillSpin->setValue(result.model.structures()[static_cast<std::size_t>(row)].sill);
+        rangeSpin->setValue(result.model.structures()[static_cast<std::size_t>(row)].rangeMajor);
+    }
+    // Changing the spin boxes above already triggers rebuildModel() via their
+    // existing valueChanged connections (set up in addStructure()), so the
+    // chart/fit-score table refresh automatically -- no explicit call needed.
+
+    statusLabel_->setText(QString("Auto-fit %1 (cost %2, %3 iterations).")
+                               .arg(result.converged ? "converged" : "stopped")
+                               .arg(result.finalCost)
+                               .arg(result.iterations));
+    return true;
 }

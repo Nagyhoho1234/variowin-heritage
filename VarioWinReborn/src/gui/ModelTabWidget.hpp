@@ -26,6 +26,13 @@ public slots:
     // "Export..." button's QFileDialog so it's testable without a dialog.
     bool exportToGslibFile(const QString& path);
 
+    // Runs Levenberg-Marquardt auto-fit against the first direction of the
+    // project's computed variogram, using each structure row's current type
+    // and sill/range values as initial guesses, and writes the fitted values
+    // back into nuggetSpin_/structureTable_. Returns false (nothing changed)
+    // if there is no variogram yet or no structures to fit.
+    bool runAutoFit();
+
 private slots:
     void browseAndExport();
     void refreshChart();
@@ -34,9 +41,11 @@ private:
     Project* project_;
     QDoubleSpinBox* nuggetSpin_;
     QTableWidget* structureTable_;
+    QDoubleSpinBox* maxLagSpin_;
     QPushButton* addButton_;
     QPushButton* removeButton_;
     QPushButton* exportButton_;
+    QPushButton* autoFitButton_;
     QLabel* statusLabel_;
     LineChartWidget* chart_;
     QTableWidget* fitScoreTable_;

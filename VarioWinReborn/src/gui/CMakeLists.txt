@@ -18,6 +18,7 @@ target_link_libraries(vw_gui_widgets PUBLIC
     vw_geometry
     vw_variogram
     vw_io_gslib
+    vw_model
 )
 
 add_executable(VarioWinReborn WIN32

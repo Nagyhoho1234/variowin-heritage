@@ -168,6 +168,39 @@ private slots:
 
         QCOMPARE(fitTable->rowCount(), 3);
     }
+
+    void autoFitRequiresVariogramFirst() {
+        Project project;
+        ModelTabWidget widget(&project);
+        widget.addStructure();
+        QVERIFY(!widget.runAutoFit());
+    }
+
+    void autoFitUpdatesSpinBoxesTowardBetterFit() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        vw::variogram::ComputeParams vparams;
+        vparams.lagSpacing = 200.0;
+        vparams.numLags = 8;
+        vparams.directions = {vw::variogram::DirectionalParams{0.0, 22.5}};
+        QVERIFY(project.computeVariogram(vparams));
+
+        ModelTabWidget widget(&project);
+        widget.findChild<QDoubleSpinBox*>("nuggetSpin")->setValue(0.0);
+        widget.addStructure(); // default sill=1.0, range=100.0 -- almost certainly a poor fit
+
+        auto* table = widget.findChild<QTableWidget*>("structureTable");
+        auto* sillSpinBefore = qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 1));
+        const double sillBefore = sillSpinBefore->value();
+
+        QVERIFY(widget.runAutoFit());
+
+        // Auto-fit almost certainly changed the sill from its untouched
+        // default -- real GOSSAN.DAT gold values have a variance far from 1.0.
+        auto* sillSpinAfter = qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 1));
+        QVERIFY(qAbs(sillSpinAfter->value() - sillBefore) > 0.01);
+        QVERIFY(project.hasModel());
+    }
 };
 
 QTEST_MAIN(TestModelTabWidget)
