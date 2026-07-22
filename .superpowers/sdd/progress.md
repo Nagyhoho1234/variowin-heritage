@@ -125,3 +125,7 @@ Plan: docs/superpowers/plans/2026-07-22-variowin-reborn-experimental-surface.md
 Fable review: NO-GO -> fixed (cellIndexForOffset missing half-cell offset, verified against
 hand-traced arithmetic) -> fix applied verbatim per reviewer's exact prescription, no re-review
 Execution mode: sequential (2 tasks), verified on BOTH Windows and Linux per task
+- Task 1: complete (commit 9755136, computeVariogramSurface). Implementer found+fixed a second
+  real bug (tie-breaking asymmetry at exact half-cell boundaries) beyond fable's caught
+  half-cell-offset issue; independently verified by orchestrator via manual trace of the C-D
+  pair case before trusting it. 22/22 passing on both Windows and Linux.
