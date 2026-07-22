@@ -109,3 +109,5 @@ Execution mode: sequential (3 tasks, shared files), verified on BOTH Windows and
   Task 2 could hit the same link failure. 20/20 passing on Windows AND Linux.
 - Task 2: complete (commit 1578e43, declusterPolygon via GEOS, flagship square-corners test
   passed exactly on both platforms with no tolerance adjustment). 21/21 passing both platforms.
+- Task 3: complete (commit 41f5cff, method selector GUI wiring). Plan 6 (Polygonal Declustering
+  via GEOS) fully complete. Clean-rebuild suite 21/21 passing on BOTH Windows and Linux (WSL).
