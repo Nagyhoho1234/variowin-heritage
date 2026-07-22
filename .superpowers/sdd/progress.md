@@ -34,3 +34,9 @@ Fable review: passed (2 fixes applied, commit ec3fd34)
 
 ## Plan status: all 10 tasks complete and integration-verified. Proceeding to final
 ## whole-branch review before reporting done.
+
+# Plan 2: GUI Shell — Progress Ledger
+
+Plan: docs/superpowers/plans/2026-07-22-variowin-reborn-gui-shell.md
+Fable review: passed (1 fix applied, commit b922603)
+Execution mode: sequential (4 tasks, all touch shared CMake files heavily)
