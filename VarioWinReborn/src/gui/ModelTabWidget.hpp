@@ -28,10 +28,9 @@ public slots:
 
 private slots:
     void browseAndExport();
-
-private:
     void refreshChart();
 
+private:
     Project* project_;
     QDoubleSpinBox* nuggetSpin_;
     QTableWidget* structureTable_;

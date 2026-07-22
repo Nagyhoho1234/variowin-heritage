@@ -130,6 +130,44 @@ private slots:
         const double score = fitTable->item(0, 1)->text().toDouble();
         QVERIFY(score < experimental * 0.01); // much smaller than the raw value scale
     }
+
+    void fitScoreTableRefreshesWhenVariogramRecomputedElsewhere() {
+        // Regression test: ModelTabWidget must react to Project::variogramChanged
+        // even when nothing on the widget itself is touched afterwards (e.g. the
+        // user recomputes the variogram from the Variogram tab, then switches
+        // back to the Model tab).
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+
+        vw::variogram::ComputeParams firstParams;
+        firstParams.lagSpacing = 300.0;
+        firstParams.numLags = 5;
+        firstParams.directions = {vw::variogram::DirectionalParams{0.0, 22.5}};
+        QVERIFY(project.computeVariogram(firstParams));
+
+        ModelTabWidget widget(&project);
+        widget.addStructure();
+
+        auto* fitTable = widget.findChild<QTableWidget*>("fitScoreTable");
+        QVERIFY(fitTable != nullptr);
+        QCOMPARE(fitTable->rowCount(), 1);
+
+        // Recompute directly on the Project — simulating the Variogram tab's
+        // action — with a different number of directions. Nothing is called on
+        // `widget` here; the row-count change must be driven solely by
+        // Project::variogramChanged.
+        vw::variogram::ComputeParams secondParams;
+        secondParams.lagSpacing = 300.0;
+        secondParams.numLags = 5;
+        secondParams.directions = {
+            vw::variogram::DirectionalParams{0.0, 22.5},
+            vw::variogram::DirectionalParams{45.0, 22.5},
+            vw::variogram::DirectionalParams{90.0, 22.5},
+        };
+        QVERIFY(project.computeVariogram(secondParams));
+
+        QCOMPARE(fitTable->rowCount(), 3);
+    }
 };
 
 QTEST_MAIN(TestModelTabWidget)

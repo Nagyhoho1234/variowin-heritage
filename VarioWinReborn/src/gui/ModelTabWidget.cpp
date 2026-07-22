@@ -84,6 +84,7 @@ ModelTabWidget::ModelTabWidget(Project* project, QWidget* parent)
     connect(addButton_, &QPushButton::clicked, this, &ModelTabWidget::addStructure);
     connect(removeButton_, &QPushButton::clicked, this, &ModelTabWidget::removeSelectedStructure);
     connect(exportButton_, &QPushButton::clicked, this, &ModelTabWidget::browseAndExport);
+    connect(project_, &Project::variogramChanged, this, &ModelTabWidget::refreshChart);
 }
 
 void ModelTabWidget::addStructure() {

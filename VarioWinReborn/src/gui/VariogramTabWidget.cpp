@@ -18,16 +18,41 @@
 
 namespace {
 
-// Maps a measureCombo_ index to the corresponding VariogramLagBin field.
-// Order must match the combo's item order exactly:
-// 0=Variogram, 1=Std. Variogram, 2=Correlogram, 3=Covariance, 4=Madogram.
+// The set of measures selectable in measureCombo_. The enum is the single
+// source of truth for both the combo's item order (kMeasureItems below) and
+// the mapping from a selected index to a VariogramLagBin field
+// (measureValue()) — adding/reordering a measure here keeps both in sync
+// instead of relying on a comment.
+enum class Measure {
+    Variogram = 0,
+    StdVariogram,
+    Correlogram,
+    Covariance,
+    Madogram,
+};
+
+struct MeasureItem {
+    Measure measure;
+    const char* label;
+};
+
+// Defines both the combo's item order and the enum-to-label mapping in one
+// place; iterated to populate the combo box.
+constexpr MeasureItem kMeasureItems[] = {
+    {Measure::Variogram, "Variogram"},
+    {Measure::StdVariogram, "Std. Variogram"},
+    {Measure::Correlogram, "Correlogram"},
+    {Measure::Covariance, "Covariance"},
+    {Measure::Madogram, "Madogram"},
+};
+
 double measureValue(const vw::VariogramLagBin& lag, int measureIndex) {
-    switch (measureIndex) {
-        case 1: return lag.stdVariogramValue;
-        case 2: return lag.correlogramValue;
-        case 3: return lag.covarianceValue;
-        case 4: return lag.madogramValue;
-        case 0:
+    switch (static_cast<Measure>(measureIndex)) {
+        case Measure::StdVariogram: return lag.stdVariogramValue;
+        case Measure::Correlogram: return lag.correlogramValue;
+        case Measure::Covariance: return lag.covarianceValue;
+        case Measure::Madogram: return lag.madogramValue;
+        case Measure::Variogram:
         default: return lag.variogramValue;
     }
 }
@@ -114,8 +139,9 @@ VariogramTabWidget::VariogramTabWidget(Project* project, QWidget* parent)
 
     measureCombo_ = new QComboBox(this);
     measureCombo_->setObjectName("measureCombo");
-    measureCombo_->addItems(
-        {"Variogram", "Std. Variogram", "Correlogram", "Covariance", "Madogram"});
+    for (const auto& item : kMeasureItems) {
+        measureCombo_->addItem(item.label);
+    }
 
     computeButton_ = new QPushButton("Compute", this);
     statusLabel_ = new QLabel(this);
