@@ -22,7 +22,7 @@ private slots:
         QCOMPARE(tabs->tabText(1), QString("Variogram"));
         QVERIFY(tabs->isTabEnabled(0));
         QVERIFY(tabs->isTabEnabled(1));
-        QVERIFY(!tabs->isTabEnabled(2));
+        QVERIFY(tabs->isTabEnabled(2));
         QVERIFY(!tabs->isTabEnabled(3));
     }
 

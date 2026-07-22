@@ -4,6 +4,7 @@ add_library(vw_gui_widgets STATIC
     DataTabWidget.cpp
     LineChartWidget.cpp
     VariogramTabWidget.cpp
+    ModelTabWidget.cpp
 )
 target_include_directories(vw_gui_widgets PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
@@ -14,6 +15,7 @@ target_link_libraries(vw_gui_widgets PUBLIC
     vw_io_legacy
     vw_geometry
     vw_variogram
+    vw_io_gslib
 )
 
 add_executable(VarioWinReborn WIN32

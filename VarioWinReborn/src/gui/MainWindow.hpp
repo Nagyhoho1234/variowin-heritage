@@ -6,6 +6,7 @@
 class Project;
 class DataTabWidget;
 class VariogramTabWidget;
+class ModelTabWidget;
 class QTabWidget;
 
 class MainWindow : public QMainWindow {
@@ -22,4 +23,5 @@ private:
     QTabWidget* tabs_;
     DataTabWidget* dataTab_;
     VariogramTabWidget* variogramTab_;
+    ModelTabWidget* modelTab_;
 };

@@ -1,6 +1,7 @@
 // VarioWinReborn/src/gui/MainWindow.cpp
 #include "MainWindow.hpp"
 #include "DataTabWidget.hpp"
+#include "ModelTabWidget.hpp"
 #include "Project.hpp"
 #include "VariogramTabWidget.hpp"
 
@@ -24,9 +25,8 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     tabs_->addTab(dataTab_, "Data");
     tabs_->addTab(variogramTab_, "Variogram");
 
-    auto* modelPlaceholder = new QLabel("Model fitting — coming in a later plan.", tabs_);
-    tabs_->addTab(modelPlaceholder, "Model");
-    tabs_->setTabEnabled(2, false);
+    modelTab_ = new ModelTabWidget(project_, tabs_);
+    tabs_->addTab(modelTab_, "Model");
 
     auto* gridPlaceholder = new QLabel("Grid display — coming in a later plan.", tabs_);
     tabs_->addTab(gridPlaceholder, "Grid Display");

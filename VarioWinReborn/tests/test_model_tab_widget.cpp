@@ -1,0 +1,91 @@
+// VarioWinReborn/tests/test_model_tab_widget.cpp
+#include <QtTest>
+#include <QDoubleSpinBox>
+#include <QTableWidget>
+#include <QTemporaryDir>
+#include <fstream>
+#include <sstream>
+
+#include "LineChartWidget.hpp"
+#include "ModelTabWidget.hpp"
+#include "Project.hpp"
+
+class TestModelTabWidget : public QObject {
+    Q_OBJECT
+private slots:
+    void addingAStructureUpdatesProjectModel() {
+        Project project;
+        ModelTabWidget widget(&project);
+
+        widget.findChild<QDoubleSpinBox*>("nuggetSpin")->setValue(0.3);
+        widget.addStructure();
+
+        auto* table = widget.findChild<QTableWidget*>("structureTable");
+        QVERIFY(table != nullptr);
+        QCOMPARE(table->rowCount(), 1);
+
+        QVERIFY(project.hasModel());
+        QCOMPARE(project.model()->nugget(), 0.3);
+        QCOMPARE(project.model()->structures().size(), std::size_t(1));
+    }
+
+    void removingASelectedStructureUpdatesProjectModel() {
+        Project project;
+        ModelTabWidget widget(&project);
+        widget.addStructure();
+        widget.addStructure();
+
+        auto* table = widget.findChild<QTableWidget*>("structureTable");
+        table->selectRow(0);
+        widget.removeSelectedStructure();
+
+        QCOMPARE(table->rowCount(), 1);
+        QCOMPARE(project.model()->structures().size(), std::size_t(1));
+    }
+
+    void chartShowsExperimentalAndModelSeriesWhenBothPresent() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        vw::variogram::ComputeParams vparams;
+        vparams.lagSpacing = 300.0;
+        vparams.numLags = 5;
+        vparams.directions = {vw::variogram::DirectionalParams{0.0, 22.5}};
+        QVERIFY(project.computeVariogram(vparams));
+
+        ModelTabWidget widget(&project);
+        widget.addStructure();
+
+        auto* chart = widget.findChild<LineChartWidget*>("modelChart");
+        QVERIFY(chart != nullptr);
+        QCOMPARE(chart->series().size(), 2); // Experimental + Model
+    }
+
+    void exportToGslibFileWritesExpectedContent() {
+        Project project;
+        ModelTabWidget widget(&project);
+        widget.findChild<QDoubleSpinBox*>("nuggetSpin")->setValue(0.2);
+        widget.addStructure();
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath("model.par");
+
+        const bool ok = widget.exportToGslibFile(path);
+        QVERIFY(ok);
+
+        std::ifstream in(path.toStdString());
+        std::stringstream buffer;
+        buffer << in.rdbuf();
+        const std::string content = buffer.str();
+        QVERIFY(content.find("0.2") != std::string::npos);
+    }
+
+    void exportWithoutAnyStructureFails() {
+        Project project;
+        ModelTabWidget widget(&project);
+        QVERIFY(!widget.exportToGslibFile("unused.par"));
+    }
+};
+
+QTEST_MAIN(TestModelTabWidget)
+#include "test_model_tab_widget.moc"
