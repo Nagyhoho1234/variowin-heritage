@@ -194,10 +194,16 @@ Append to `VarioWinReborn/tests/CMakeLists.txt`:
 add_executable(test_grid_rasterize test_grid_rasterize.cpp)
 target_link_libraries(test_grid_rasterize PRIVATE vw_types Qt6::Test)
 add_test(NAME GridRasterizeTest COMMAND test_grid_rasterize)
+
+if(WIN32)
+    set_tests_properties(GridRasterizeTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
+endif()
 ```
 
-(No `WIN32`/`ENVIRONMENT` block needed — this links `vw_types` only, no `Qt6::Widgets`, same as
-Plan 1's pure-math tests.)
+This still links `Qt6::Test` (for `QtTest`), which needs `Qt6Test.dll` on `PATH` — same as every
+other pure-math test in this codebase (`SmokeTest`, `DatasetTest`, etc.). It does *not* need the
+fuller offscreen-platform block, since it links no `Qt6::Widgets`/`vw_gui_widgets` and has no
+`QApplication`.
 
 - [ ] **Step 6: Build and run**
 
