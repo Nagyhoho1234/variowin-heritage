@@ -60,3 +60,12 @@ add_test(NAME GslibExportTest COMMAND test_gslib_export)
 if(WIN32)
     set_tests_properties(GslibExportTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
 endif()
+
+add_executable(test_surfer_grd test_surfer_grd.cpp)
+target_link_libraries(test_surfer_grd PRIVATE vw_io_legacy Qt6::Test)
+add_test(NAME SurferGrdTest COMMAND test_surfer_grd
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+
+if(WIN32)
+    set_tests_properties(SurferGrdTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
+endif()
