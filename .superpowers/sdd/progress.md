@@ -111,3 +111,10 @@ Execution mode: sequential (3 tasks, shared files), verified on BOTH Windows and
   passed exactly on both platforms with no tolerance adjustment). 21/21 passing both platforms.
 - Task 3: complete (commit 41f5cff, method selector GUI wiring). Plan 6 (Polygonal Declustering
   via GEOS) fully complete. Clean-rebuild suite 21/21 passing on BOTH Windows and Linux (WSL).
+- Final review (Opus): 1 HIGH (double-free on degenerate-input path, reachable via collinear
+  points) + 2 LOW findings, all fixed in commit 10ebb35, new regression test added
+  (throwsCleanlyOnCollinearPoints). Independently re-verified: 21/21 passing on BOTH Windows
+  and Linux from clean rebuilds.
+
+## Plan 6 status: COMPLETE. 6 plans delivered this session total. First plan verified on both
+## Windows and Linux throughout, and first to add a dependency beyond Qt6 (GEOS).
