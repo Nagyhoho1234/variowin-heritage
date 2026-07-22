@@ -4,6 +4,7 @@ add_library(vw_types STATIC
     src/grid2d.cpp
     src/experimental_variogram.cpp
     src/variogram_model.cpp
+    src/grid_rasterize.cpp
 )
 target_include_directories(vw_types PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include

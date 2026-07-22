@@ -44,6 +44,14 @@ if(WIN32)
     set_tests_properties(VariogramModelTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
 endif()
 
+add_executable(test_grid_rasterize test_grid_rasterize.cpp)
+target_link_libraries(test_grid_rasterize PRIVATE vw_types Qt6::Test)
+add_test(NAME GridRasterizeTest COMMAND test_grid_rasterize)
+
+if(WIN32)
+    set_tests_properties(GridRasterizeTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
+endif()
+
 add_executable(test_geoeas_reader test_geoeas_reader.cpp)
 target_link_libraries(test_geoeas_reader PRIVATE vw_io_legacy Qt6::Test)
 add_test(NAME GeoEasReaderTest COMMAND test_geoeas_reader
