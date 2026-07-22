@@ -11,3 +11,11 @@ if(WIN32)
     get_filename_component(_qt_bin_dir "${_qt_core_location}" DIRECTORY)
     set_tests_properties(SmokeTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
 endif()
+
+add_executable(test_grid2d test_grid2d.cpp)
+target_link_libraries(test_grid2d PRIVATE vw_types Qt6::Test)
+add_test(NAME Grid2DTest COMMAND test_grid2d)
+
+if(WIN32)
+    set_tests_properties(Grid2DTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
+endif()
