@@ -118,3 +118,10 @@ Execution mode: sequential (3 tasks, shared files), verified on BOTH Windows and
 
 ## Plan 6 status: COMPLETE. 6 plans delivered this session total. First plan verified on both
 ## Windows and Linux throughout, and first to add a dependency beyond Qt6 (GEOS).
+
+# Plan 7: Experimental Variogram Surface — Progress Ledger
+
+Plan: docs/superpowers/plans/2026-07-22-variowin-reborn-experimental-surface.md
+Fable review: NO-GO -> fixed (cellIndexForOffset missing half-cell offset, verified against
+hand-traced arithmetic) -> fix applied verbatim per reviewer's exact prescription, no re-review
+Execution mode: sequential (2 tasks), verified on BOTH Windows and Linux per task
