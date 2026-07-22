@@ -607,7 +607,9 @@ transitively.) Rebuild and run `ProjectTest` — expect `100% tests passed`, now
 // VarioWinReborn/tests/test_data_tab_widget.cpp
 #include <QtTest>
 #include <QComboBox>
+#include <QDoubleSpinBox>
 #include <QLabel>
+#include <QSpinBox>
 #include <QTableView>
 
 #include "DataTabWidget.hpp"
@@ -1630,6 +1632,19 @@ than leaving it implicit.
 
 **Type consistency:** `Project` (Task 2) consumed identically by Tasks 3 and 4.
 `LineChartWidget::Series` (Task 4) has one producer and one consumer, both in Task 4. No drift.
+
+**External review (fable model, full pass before execution):** verified every library call in
+this plan (`declusterCell`, `computeExperimentalVariogram`, `Dataset`, `ExperimentalVariogram`,
+etc.) against the real Plan-1 headers and confirmed correct signatures/field names throughout;
+confirmed `GOSSAN.DAT`'s real column layout matches Task 3's hardcoded values and indices;
+confirmed the `#include "Foo.moc"` pattern for `.cpp`-local `Q_OBJECT` table models works under
+this project's global `CMAKE_AUTOMOC ON`; assessed the new `ENVIRONMENT
+"PATH=...;QT_QPA_PLATFORM=offscreen"` pattern as sound (same CMake list-splitting behavior Plan
+1 already relies on, just with one more well-formed entry appended) — flagged that a passing
+test doesn't by itself prove offscreen rendering was active, so Task 1's verification step
+should confirm the env var actually reached the process, not just that the test passed. One
+compile-blocking issue found and fixed: `test_data_tab_widget.cpp` (Task 3) used
+`findChild<QSpinBox*>`/`findChild<QDoubleSpinBox*>` without including those headers — added.
 
 ---
 
