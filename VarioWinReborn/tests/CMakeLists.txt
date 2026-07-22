@@ -69,3 +69,11 @@ add_test(NAME SurferGrdTest COMMAND test_surfer_grd
 if(WIN32)
     set_tests_properties(SurferGrdTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
 endif()
+
+add_executable(test_cell_declustering test_cell_declustering.cpp)
+target_link_libraries(test_cell_declustering PRIVATE vw_geometry Qt6::Test)
+add_test(NAME CellDeclusteringTest COMMAND test_cell_declustering)
+
+if(WIN32)
+    set_tests_properties(CellDeclusteringTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
+endif()
