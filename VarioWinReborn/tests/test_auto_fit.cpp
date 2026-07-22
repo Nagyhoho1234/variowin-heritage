@@ -83,6 +83,34 @@ private slots:
         QVERIFY(qAbs(result.model.structures()[1].rangeMajor - 150.0) < 3.0);
     }
 
+    void recoversNuggetFromZeroSeed() {
+        // Regression test: the GUI's nugget spin box defaults to 0.0, so
+        // initialNugget == 0.0 is the actual default path a user hits when
+        // clicking Auto-fit without touching the nugget field first. The
+        // theta->physical reparameterization is physical = raw^2, so a raw
+        // seed of exactly 0 previously produced an identically-zero central-
+        // difference Jacobian column for the nugget (since (+h)^2 == (-h)^2
+        // around 0), permanently freezing the nugget at 0 regardless of what
+        // the data says. This must recover a real, nonzero nugget even when
+        // seeded at the degenerate zero start.
+        VariogramModel trueModel;
+        trueModel.setNugget(3.0);
+        trueModel.addStructure(NestedStructure{ModelType::Spherical, 6.0, 80.0, 80.0, 0.0});
+
+        auto synthetic = syntheticFrom(trueModel, 12, 15.0);
+
+        AutoFitParams params;
+        params.initialNugget = 0.0; // the exact degenerate seed that was broken
+        params.structures.push_back({ModelType::Spherical, 4.0, 60.0});
+        params.maxIterations = 300;
+
+        auto result = autoFitUnivariate(synthetic, params);
+
+        QVERIFY(qAbs(result.model.nugget() - 3.0) < 0.05);
+        QVERIFY(qAbs(result.model.structures()[0].sill - 6.0) < 0.05);
+        QVERIFY(qAbs(result.model.structures()[0].rangeMajor - 80.0) < 1.0);
+    }
+
     void respectsMaxLagFilter() {
         VariogramModel trueModel;
         trueModel.addStructure(NestedStructure{ModelType::Spherical, 5.0, 50.0, 50.0, 0.0});

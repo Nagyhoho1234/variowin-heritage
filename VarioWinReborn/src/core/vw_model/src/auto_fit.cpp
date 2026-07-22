@@ -144,7 +144,7 @@ AutoFitResult autoFitUnivariate(const vw::DirectionalVariogram& experimental,
 
     std::vector<vw::ModelType> types;
     std::vector<double> theta(numParams);
-    theta[0] = std::sqrt(std::max(0.0, params.initialNugget));
+    theta[0] = std::sqrt(std::max(1e-6, params.initialNugget));
     for (std::size_t s = 0; s < params.structures.size(); ++s) {
         types.push_back(params.structures[s].type);
         theta[1 + 2 * s] = std::sqrt(std::max(1e-6, params.structures[s].initialSill));

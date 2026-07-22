@@ -186,17 +186,23 @@ private slots:
         QVERIFY(project.computeVariogram(vparams));
 
         ModelTabWidget widget(&project);
-        widget.findChild<QDoubleSpinBox*>("nuggetSpin")->setValue(0.0);
-        widget.addStructure(); // default sill=1.0, range=100.0 -- almost certainly a poor fit
+        widget.findChild<QDoubleSpinBox*>("nuggetSpin")->setValue(0.3);
+        widget.addStructure();
 
+        // Deliberately wrong initial sill guess (the untouched default of 1.0
+        // happens to already be close to the true GOSSAN.DAT fit for this
+        // lag/direction configuration, which made this assertion pass
+        // vacuously before -- pin a guess far from the true fit instead, same
+        // pattern the auto_fit unit tests use, so this test actually
+        // exercises auto-fit's ability to move the sill).
         auto* table = widget.findChild<QTableWidget*>("structureTable");
         auto* sillSpinBefore = qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 1));
+        sillSpinBefore->setValue(1.5);
         const double sillBefore = sillSpinBefore->value();
 
         QVERIFY(widget.runAutoFit());
 
-        // Auto-fit almost certainly changed the sill from its untouched
-        // default -- real GOSSAN.DAT gold values have a variance far from 1.0.
+        // Auto-fit should move the sill away from its deliberately-wrong guess.
         auto* sillSpinAfter = qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 1));
         QVERIFY(qAbs(sillSpinAfter->value() - sillBefore) > 0.01);
         QVERIFY(project.hasModel());
