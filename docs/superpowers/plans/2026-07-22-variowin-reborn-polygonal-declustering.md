@@ -275,6 +275,20 @@ std::vector<double> declusterPolygon(const Dataset& dataset);
 
 - [ ] **Step 4: Write the implementation**
 
+**Two corrections from the original draft, made after external review found real bugs before
+any code was written:**
+1. `GEOSContains_r` excludes boundary points (DE-9IM `contains` is interior-only) — every hull
+   point sits exactly on its own clipped cell's boundary, so with `Contains` the site-to-cell
+   match would fail for *every* hull point, including all four corners in the flagship test.
+   Use `GEOSCovers_r` instead (boundary-inclusive; still unique per cell in a Voronoi diagram).
+2. `GEOSVoronoiDiagram_r`'s `env` parameter clips to that geometry's **bounding box**, not its
+   exact shape — passing the convex hull there clips to the hull's bounding box, silently
+   discarding the hull's actual shape (this only happened to be invisible in the flagship
+   square test because a square's convex hull *is* its own bounding box). To actually clip to
+   the convex hull, don't rely on `env` for that — get the (bbox-clipped or unclipped) Voronoi
+   diagram, then explicitly intersect each cell with the real hull polygon via
+   `GEOSIntersection_r` before measuring area.
+
 ```cpp
 // VarioWinReborn/src/core/vw_geometry/src/polygon_declustering.cpp
 #include "vw/geometry/polygon_declustering.hpp"
@@ -282,6 +296,7 @@ std::vector<double> declusterPolygon(const Dataset& dataset);
 #include <geos_c.h>
 
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace vw::geometry {
@@ -301,14 +316,32 @@ public:
     OwnedGeom& operator=(const OwnedGeom&) = delete;
 
     GEOSGeometry* get() const { return geom_; }
+    GEOSGeometry* release() {
+        GEOSGeometry* g = geom_;
+        geom_ = nullptr;
+        return g;
+    }
 
 private:
     GEOSContextHandle_t ctx_;
     GEOSGeometry* geom_;
 };
 
+// Non-throwing: GEOS calls this as a plain C callback and does not expect an
+// exception to propagate back through its own (C++-implemented) internals.
+// Every GEOS call in declusterPolygon is explicitly null/return-code checked
+// in C++ afterward instead of relying on this handler to raise anything --
+// this only exists so GEOS has *some* handler installed (required) and so
+// its message text is available for the explicit error checks to include.
+thread_local std::string g_lastGeosError;
+
 void geosErrorHandler(const char* message, void*) {
-    throw std::runtime_error(std::string("GEOS error: ") + message);
+    g_lastGeosError = message ? message : "(no message)";
+}
+
+[[noreturn]] void throwGeosError(const std::string& context) {
+    throw std::runtime_error("declusterPolygon: " + context +
+                              (g_lastGeosError.empty() ? "" : (" (" + g_lastGeosError + ")")));
 }
 
 } // namespace
@@ -322,6 +355,7 @@ std::vector<double> declusterPolygon(const Dataset& dataset) {
 
     GEOSContextHandle_t ctx = GEOS_init_r();
     GEOSContext_setErrorMessageHandler_r(ctx, geosErrorHandler, nullptr);
+    g_lastGeosError.clear();
 
     std::vector<double> weights(n, 0.0);
 
@@ -329,25 +363,33 @@ std::vector<double> declusterPolygon(const Dataset& dataset) {
         std::vector<GEOSGeometry*> sitePoints(n);
         for (std::size_t i = 0; i < n; ++i) {
             GEOSCoordSequence* seq = GEOSCoordSeq_create_r(ctx, 1, 2);
+            if (!seq) throwGeosError("failed to create coordinate sequence");
             GEOSCoordSeq_setXY_r(ctx, seq, 0, points[i].x, points[i].y);
-            sitePoints[i] = GEOSGeom_createPoint_r(ctx, seq);
+            sitePoints[i] = GEOSGeom_createPoint_r(ctx, seq); // takes ownership of seq
+            if (!sitePoints[i]) throwGeosError("failed to create point geometry");
         }
 
-        // GEOSGeom_createCollection takes ownership of the array's geometries.
+        // GEOSGeom_createCollection_r takes ownership of each element geometry
+        // in the array, so clone the sites first -- the originals are still
+        // needed below for the per-cell GEOSCovers_r checks.
         std::vector<GEOSGeometry*> siteCopiesForCollection(n);
         for (std::size_t i = 0; i < n; ++i) {
             siteCopiesForCollection[i] = GEOSGeom_clone_r(ctx, sitePoints[i]);
+            if (!siteCopiesForCollection[i]) throwGeosError("failed to clone a site point");
         }
         OwnedGeom multiPoint(
             ctx, GEOSGeom_createCollection_r(ctx, GEOS_MULTIPOINT,
-                                              siteCopiesForCollection.data(), n));
+                                              siteCopiesForCollection.data(),
+                                              static_cast<unsigned int>(n)));
+        if (!multiPoint.get()) throwGeosError("failed to build the site MultiPoint");
 
         OwnedGeom hull(ctx, GEOSConvexHull_r(ctx, multiPoint.get()));
-        OwnedGeom voronoi(ctx, GEOSVoronoiDiagram_r(ctx, multiPoint.get(), hull.get(), 0.0, 0));
+        if (!hull.get()) throwGeosError("failed to compute the convex hull");
 
-        if (!voronoi.get()) {
-            throw std::runtime_error("declusterPolygon: GEOS returned a null Voronoi diagram");
-        }
+        // No env passed -- GEOS auto-pads the diagram's extent. The hull clip
+        // happens explicitly below via GEOSIntersection_r, not via this call.
+        OwnedGeom voronoi(ctx, GEOSVoronoiDiagram_r(ctx, multiPoint.get(), nullptr, 0.0, 0));
+        if (!voronoi.get()) throwGeosError("GEOS returned a null Voronoi diagram");
 
         const int numCells = GEOSGetNumGeometries_r(ctx, voronoi.get());
         std::vector<double> areas(n, -1.0);
@@ -356,9 +398,15 @@ std::vector<double> declusterPolygon(const Dataset& dataset) {
             bool found = false;
             for (int c = 0; c < numCells; ++c) {
                 const GEOSGeometry* cell = GEOSGetGeometryN_r(ctx, voronoi.get(), c);
-                if (GEOSContains_r(ctx, cell, sitePoints[i])) {
+                const char covers = GEOSCovers_r(ctx, cell, sitePoints[i]);
+                if (covers == 2) throwGeosError("GEOSCovers_r failed");
+                if (covers == 1) {
+                    OwnedGeom clipped(ctx, GEOSIntersection_r(ctx, cell, hull.get()));
+                    if (!clipped.get()) throwGeosError("failed to clip a Voronoi cell to the hull");
                     double area = 0.0;
-                    GEOSArea_r(ctx, cell, &area);
+                    if (GEOSArea_r(ctx, clipped.get(), &area) == 0) {
+                        throwGeosError("failed to measure a clipped cell's area");
+                    }
                     areas[i] = area;
                     found = true;
                     break;
@@ -396,6 +444,10 @@ std::vector<double> declusterPolygon(const Dataset& dataset) {
 } // namespace vw::geometry
 ```
 
+`GEOSCovers_r`/`GEOSContains_r` (and other GEOS predicate functions) return `char`: `0`=false,
+`1`=true, `2`=exception occurred — the `covers == 2` check above is not optional, it's how GEOS
+C API predicate errors surface without an exception crossing the C callback boundary.
+
 - [ ] **Step 5: Wire up CMake**
 
 Edit `VarioWinReborn/src/core/vw_geometry/CMakeLists.txt`, add `src/polygon_declustering.cpp` to
@@ -429,8 +481,10 @@ wsl -e bash -c "cd /mnt/c/claude-variowin/VarioWinReborn && cmake --build build-
 Expected on both: `100% tests passed, 0 tests failed out of 1` (4 QtTest slots inside it). If the
 `squareCornersGetEqualWeights` test fails on one platform but not the other, that's a real
 GEOS-version-behavior difference worth investigating directly (don't just adjust the tolerance);
-if it fails on both, check the site↔cell matching logic (`GEOSContains_r`) first — that's the
-most failure-prone part of this implementation.
+if it fails on both, check the site↔cell matching logic (`GEOSCovers_r`, and the
+`GEOSIntersection_r`-against-hull clipping) first — that's the most failure-prone part of this
+implementation, and was already found to have real bugs once (see the plan's Self-Review Notes
+for what was already caught and fixed before implementation began).
 
 - [ ] **Step 7: Commit**
 
@@ -684,6 +738,23 @@ uniformly.
 (GEOS), and every task explicitly verifies both Windows and Linux before being considered done —
 establishing the practice for the remaining plans (GDAL I/O, packaging) rather than deferring
 cross-platform concerns to a separate later pass.
+
+**External review (fable model, full pass before execution):** found two real defects in the
+original Task 2 draft before any code was written — (1) `GEOSContains_r` excludes boundary
+points, which would make the site↔cell matching fail for every convex-hull point (including all
+four corners of the flagship `squareCornersGetEqualWeights` test), fixed by switching to
+`GEOSCovers_r`; (2) the `env` parameter to `GEOSVoronoiDiagram_r` clips to that geometry's
+*bounding box*, not its exact shape, so passing the convex hull there silently clipped to the
+hull's bbox instead of the hull itself (invisible only because a square's hull equals its own
+bbox) — fixed by clipping each cell explicitly via `GEOSIntersection_r` against the real hull
+polygon. Also hardened: the GEOS error handler no longer throws across the C callback boundary
+(GEOS doesn't expect that); every GEOS call is now explicitly null/return-code checked in C++
+instead. **Known gap, accepted rather than fixed under time pressure:** no test independently
+proves the hull-vs-bbox distinction itself (e.g. via a non-rectangular hull case) — the fix's
+correctness rests on the `GEOSIntersection_r`-against-hull code structure being read correctly
+during implementation and the final whole-plan review, not on a dedicated regression test. If a
+non-rectangular convex-hull dataset ever produces suspiciously large weights for hull-boundary
+points, revisit this.
 
 ---
 
