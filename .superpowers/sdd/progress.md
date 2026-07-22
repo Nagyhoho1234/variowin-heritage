@@ -77,3 +77,9 @@ Execution mode: sequential (3 tasks, shared files)
 
 ## Plan 4 status: COMPLETE. All 4 tabs of VarioWinReborn now working: Data, Variogram, Model,
 ## Grid Display. 4 plans total delivered this session (Foundation + 3 GUI plans).
+
+# Plan 5: Multi-Measure Variogram + Multi-Direction + Goodness of Fit — Progress Ledger
+
+Plan: docs/superpowers/plans/2026-07-22-variowin-reborn-multi-measure-variogram.md
+Fable review: GO, formulas independently re-derived and confirmed, 3 minor fixes applied
+Execution mode: sequential (4 tasks, shared files)
