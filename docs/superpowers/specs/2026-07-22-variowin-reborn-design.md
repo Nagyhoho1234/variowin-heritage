@@ -115,11 +115,15 @@ structured around these boundaries as independent tasks rather than one linear s
   mapping (spherical→1, exponential→2, gaussian→3, power→4) and azimuth conversion. Internal
   angle convention is standard math (0°=East/+X, counterclockwise); GSLIB uses compass azimuth
   (0°=North/+Y, clockwise, confirmed from `setrot.f`: `alpha = 90 - ang1`). Export applies
-  `gslib_ang1 = (90 - math_angle_deg) mod 360`. This conversion is a best-effort correction for
-  the known VarioWin/GSLIB angle mismatch — VARIOWIN.HLP's documented convention could not be
-  extracted (WinHelp 3.1 compresses topic text) — so it must be empirically verified during
-  implementation (fit a known anisotropic dataset, compare orientation against GSLIB output)
-  before being trusted.
+  `gslib_ang1 = (90 - math_angle_deg) mod 360`. The 0°=East reference axis is corroborated (user
+  recalls this directly from using VW), matching the `.VAR` sample data's `Direction: 0` /
+  `Direction: 90` pair (East, then North). What's still unconfirmed is the *rotational sense*
+  between those two — clockwise or counterclockwise — since VARIOWIN.HLP's documented
+  convention could not be extracted (WinHelp 3.1 compresses topic text). Must be empirically
+  verified during implementation (fit a known anisotropic dataset, compare orientation against
+  GSLIB output) before the conversion formula above is trusted as-is; if VW turns out to be
+  clockwise-from-East instead of counterclockwise, the conversion becomes `gslib_ang1 =
+  (90 + math_angle_deg) mod 360` instead.
 - Cross-variogram export: same block structure repeated once per variable-pair (direct-1,
   direct-2, cross-1-2), sharing ranges/angles per structure index, differing only in `cc`.
 - Grid/image export: JPG and PNG (via `QImageWriter`), same code path for both.
