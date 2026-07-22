@@ -68,3 +68,6 @@ Execution mode: sequential (3 tasks, shared files)
 - PAUSED here per user request (token budget) -- Tasks 2 (PixelMapWidget) and 3 (GridTabWidget +
   MainWindow wiring) remain. Resume with: task-brief docs/superpowers/plans/2026-07-22-variowin-reborn-grid-tab.md 2
 - Task 2: complete (commit 3cc914f, PixelMapWidget). 18/18 passing.
+- Task 3: complete (commit 3a555ac, GridTabWidget + MainWindow wiring). Plan 4 (Tab 4 Grid
+  Display) fully complete -- all 4 tabs of the app now done. Full clean-rebuild suite 19/19
+  passing.
