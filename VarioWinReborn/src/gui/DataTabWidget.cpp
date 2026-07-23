@@ -210,8 +210,21 @@ void DataTabWidget::browseAndLoadVectorFile() {
         return;
     }
 
+    // The GeoEAS picker's state (combos, pending path, enabled Load button)
+    // is now stale -- it still points at whatever GeoEAS file was last
+    // browsed, if any. Clear it so a stray click on "Load" can't silently
+    // reload that old GeoEAS file and discard the vector dataset that's now
+    // actually loaded in the project.
+    xColumnCombo_->clear();
+    yColumnCombo_->clear();
+    valueColumnCombo_->clear();
+    pendingFilePath_.clear();
+    confirmButton_->setEnabled(false);
+
+    const QString valueField =
+        QString::fromStdString(project_->dataset()->variableNames()[0]);
     statusLabel_->setText("Loaded " + QString::number(project_->dataset()->pointCount()) +
-                           " points from " + path);
+                           " points from " + path + " (value column: \"" + valueField + "\")");
     refreshTable();
 }
 

@@ -16,6 +16,26 @@ void ensureGdalRegistered() {
     std::call_once(flag, []() { GDALAllRegister(); });
 }
 
+// RAII wrapper so GDALClose() runs on every exit path -- including a
+// std::bad_alloc thrown from the std::vector<double> buffer allocation while
+// the dataset is still open -- not just the explicit error throws that were
+// manually calling GDALClose() before.
+struct GdalDatasetGuard {
+    GDALDataset* dataset;
+    // Explicit constructor (rather than relying on aggregate init) because a
+    // user-declared deleted copy constructor disqualifies this type as an
+    // aggregate under C++20's rules (P1008R1) -- brace-init of an aggregate
+    // is not usable here.
+    explicit GdalDatasetGuard(GDALDataset* d) : dataset(d) {}
+    ~GdalDatasetGuard() {
+        if (dataset) {
+            GDALClose(dataset);
+        }
+    }
+    GdalDatasetGuard(const GdalDatasetGuard&) = delete;
+    GdalDatasetGuard& operator=(const GdalDatasetGuard&) = delete;
+};
+
 } // namespace
 
 vw::Grid2D readGeoTiff(const std::string& path) {
@@ -27,16 +47,16 @@ vw::Grid2D readGeoTiff(const std::string& path) {
         throw std::runtime_error("readGeoTiff: could not open file: " + path);
     }
 
+    const GdalDatasetGuard datasetGuard{dataset};
+
     const int nx = dataset->GetRasterXSize();
     const int ny = dataset->GetRasterYSize();
     if (nx < 1 || ny < 1 || dataset->GetRasterCount() < 1) {
-        GDALClose(dataset);
         throw std::runtime_error("readGeoTiff: no readable raster band in: " + path);
     }
 
     double geoTransform[6];
     if (dataset->GetGeoTransform(geoTransform) != CE_None) {
-        GDALClose(dataset);
         throw std::runtime_error("readGeoTiff: missing geotransform in: " + path);
     }
     const double pixelWidth = geoTransform[1];
@@ -54,7 +74,6 @@ vw::Grid2D readGeoTiff(const std::string& path) {
     std::vector<double> buffer(static_cast<std::size_t>(nx) * static_cast<std::size_t>(ny));
     const CPLErr err = band->RasterIO(GF_Read, 0, 0, nx, ny, buffer.data(), nx, ny, GDT_Float64,
                                        0, 0);
-    GDALClose(dataset);
     if (err != CE_None) {
         throw std::runtime_error("readGeoTiff: RasterIO read failed for: " + path);
     }
@@ -94,6 +113,8 @@ void writeGeoTiff(const std::string& path, const vw::Grid2D& grid) {
         throw std::runtime_error("writeGeoTiff: could not create file: " + path);
     }
 
+    const GdalDatasetGuard datasetGuard{dataset};
+
     // Grid2D's cell-center convention -> geotransform's upper-left-CORNER
     // convention: half-pixel outward, and geotransform origin is the NORTH
     // edge while Grid2D's ymin is the south row's center -- flip on write.
@@ -119,7 +140,6 @@ void writeGeoTiff(const std::string& path, const vw::Grid2D& grid) {
 
     const CPLErr err = band->RasterIO(GF_Write, 0, 0, nx, ny, buffer.data(), nx, ny, GDT_Float64,
                                        0, 0);
-    GDALClose(dataset);
     if (err != CE_None) {
         throw std::runtime_error("writeGeoTiff: RasterIO write failed for: " + path);
     }

@@ -61,14 +61,31 @@ bool Project::loadVectorFile(const QString& path, QString* errorMessage) {
     std::vector<vw::DataPoint> points;
     points.reserve(table.points.size());
     for (const auto& p : table.points) {
+        // If this point's field was null/unset (not present in its
+        // attributes), skip the point entirely rather than fabricating a
+        // 0.0 -- a real zero is indistinguishable from missing data
+        // downstream, and would silently corrupt the variogram.
+        bool found = false;
         double value = 0.0;
         for (const auto& [name, v] : p.attributes) {
             if (name == valueFieldName) {
                 value = v;
+                found = true;
                 break;
             }
         }
+        if (!found) {
+            continue;
+        }
         points.push_back(vw::DataPoint{p.x, p.y, {value}, 1.0});
+    }
+
+    if (points.empty()) {
+        if (errorMessage) {
+            *errorMessage = "No points had a value for field \"" +
+                             QString::fromStdString(valueFieldName) + "\".";
+        }
+        return false;
     }
 
     dataset_ = vw::Dataset({valueFieldName}, points);
