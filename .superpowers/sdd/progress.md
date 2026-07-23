@@ -167,6 +167,15 @@ Execution mode: sequential (2 tasks), verified on BOTH Windows and Linux per tas
 ## Known follow-up (not yet actioned): LM solver may falsely report convergence in a specific
 ## edge case (nugget at degenerate floor + badly-wrong large-magnitude sill guess). Worth a
 ## dedicated investigation in a future auto-fit refinement pass.
+## Update (2026-07-23, independent Opus review of Plan 10 Task 3): more precisely characterized
+## as an ill-conditioned LM stall -- a near-singular normal-equations matrix from parameter
+## collinearity (e.g. sill/exponent collinearity in the Power model), where converged=true is
+## falsely reported despite a large (~1e6), non-vanishing residual gradient, not a genuine
+## stationary point. Broader than the nugget-at-zero-floor case originally described: the same
+## false-convergence pattern can occur for other structure types/parameter combinations. Test
+## added: recoversKnownPowerModelExponent now asserts finalCost < 1e-6 to catch a regression
+## into this specific stall for its own initial guess. General converged-flag accuracy and
+## optimizer starting-guess robustness remain unfixed, still a future auto-fit refinement item.
 
 # Plan 9: GDAL Modern I/O — Progress Ledger
 

@@ -141,13 +141,15 @@ private slots:
         // one decade of lag distances (10..100), sill and exponent are
         // strongly collinear for a power-law model, so a *very* wrong initial
         // exponent guess (e.g. 0.5, nearly half the true value) drives this
-        // Gauss-Newton/LM optimizer into a genuine wrong-but-stationary point
-        // in raw-theta space well short of the true minimum -- a pre-existing
-        // characteristic of this unconstrained LM implementation on
-        // ill-conditioned power-law data, unrelated to the exponent-bounding
-        // fix under test here. 1.1 is still a meaningfully wrong initial
-        // guess (~8% off) but stays within this optimizer's basin of
-        // attraction for this dataset.
+        // Gauss-Newton/LM optimizer into an ill-conditioned stall well short
+        // of the true minimum: the normal-equations matrix is near-singular
+        // from the collinearity, so damped LM steps get accepted but barely
+        // move the cost, even though the residual gradient there is large
+        // (not near zero) -- a pre-existing characteristic of this
+        // unconstrained LM implementation on ill-conditioned power-law data,
+        // unrelated to the exponent-bounding fix under test here. 1.1 is
+        // still a meaningfully wrong initial guess (~8% off) but converges
+        // cleanly to the true minimum for this dataset.
         params.structures.push_back({ModelType::Power, 1.5, 1.1});
         params.maxIterations = 200;
 
@@ -158,6 +160,11 @@ private slots:
         QVERIFY(result.model.structures()[0].rangeMajor < 2.0);
         QVERIFY(qAbs(result.model.structures()[0].rangeMajor - 1.2) < 0.05);
         QVERIFY(qAbs(result.model.structures()[0].sill - 2.0) < 0.05);
+        // Regression guard: noiseless synthetic data should recover to
+        // machine precision. A regression back into the ill-conditioned
+        // stall region for this initial guess would land near the true
+        // params but with a materially larger residual cost, not this small.
+        QVERIFY(result.finalCost < 1e-6);
     }
 
     void powerModelDoesNotOverflowFromABadlyWrongInitialGuess() {
