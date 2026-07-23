@@ -47,6 +47,51 @@ private slots:
         QCOMPARE(table->model()->columnCount(), 4); // x, y, value, weight
     }
 
+    void openFilePopulatesZColumnComboWithNoneFirst() {
+        Project project;
+        DataTabWidget widget(&project);
+
+        widget.openFile("fixtures/GOSSAN.DAT");
+
+        auto* zCombo = widget.findChild<QComboBox*>("zColumnCombo");
+        QVERIFY(zCombo != nullptr);
+        QCOMPARE(zCombo->count(), 8); // "(none)" + 7 variable names
+        QCOMPARE(zCombo->itemText(0), QString("(none)"));
+        QCOMPARE(zCombo->itemText(4), QString("elevation metres")); // index 4 = "(none)" + column 3
+    }
+
+    void confirmLoadWithNoneZSelectionStaysDefaultUnchanged2D() {
+        Project project;
+        DataTabWidget widget(&project);
+
+        widget.openFile("fixtures/GOSSAN.DAT");
+        widget.findChild<QComboBox*>("xColumnCombo")->setCurrentIndex(1);
+        widget.findChild<QComboBox*>("yColumnCombo")->setCurrentIndex(2);
+        widget.findChild<QComboBox*>("valueColumnCombo")->setCurrentIndex(5);
+        // zColumnCombo left at its default index 0 ("(none)") deliberately.
+        widget.confirmLoad();
+
+        QVERIFY(project.hasDataset());
+        QVERIFY(!project.dataset()->is3D());
+        QCOMPARE(project.geoEasZColumn(), -1);
+    }
+
+    void confirmLoadWithZSelectionLoads3DDataset() {
+        Project project;
+        DataTabWidget widget(&project);
+
+        widget.openFile("fixtures/GOSSAN.DAT");
+        widget.findChild<QComboBox*>("xColumnCombo")->setCurrentIndex(1);
+        widget.findChild<QComboBox*>("yColumnCombo")->setCurrentIndex(2);
+        widget.findChild<QComboBox*>("valueColumnCombo")->setCurrentIndex(5);
+        widget.findChild<QComboBox*>("zColumnCombo")->setCurrentIndex(4); // elevation
+        widget.confirmLoad();
+
+        QVERIFY(project.hasDataset());
+        QVERIFY(project.dataset()->is3D());
+        QCOMPARE(project.geoEasZColumn(), 3);
+    }
+
     void openVectorFileSingleFieldLoadsImmediatelyWithPickerDisabled() {
         Project project;
         DataTabWidget widget(&project);
@@ -206,6 +251,52 @@ private slots:
         QCOMPARE(methodCombo->currentIndex(), 0); // Cell
         QCOMPARE(widget.findChild<QSpinBox*>("numCellSizesSpin")->value(), 3);
         QCOMPARE(widget.findChild<QDoubleSpinBox*>("minCellSizeSpin")->value(), 50.0);
+
+        // zColumnCombo must also come back on "(none)" -- this project was
+        // loaded 2D (no zColumn argument), so a stale non-zero index here
+        // would misrepresent Project's actual state.
+        auto* zCombo = widget.findChild<QComboBox*>("zColumnCombo");
+        QVERIFY(zCombo != nullptr);
+        QCOMPARE(zCombo->currentIndex(), 0);
+    }
+
+    // State-consistency regression: refreshFromProject() (the path
+    // MainWindow's "Open Project..." handler uses) must restore
+    // zColumnCombo_'s selection to reflect a dataset that WAS loaded with a
+    // real Z column -- not just leave it defaulted to "(none)". This is
+    // exactly the class of GUI-staleness bug this widget has hit before
+    // (see the transform-controls resync regressions above).
+    void refreshFromProjectRestoresZColumnSelection() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5, 3)); // zColumn = elevation
+
+        DataTabWidget widget(&project);
+        widget.refreshFromProject();
+
+        auto* zCombo = widget.findChild<QComboBox*>("zColumnCombo");
+        QVERIFY(zCombo != nullptr);
+        QCOMPARE(zCombo->currentIndex(), 4); // "(none)" + column 3 = index 4
+    }
+
+    // State-consistency regression: switching from a 3D GeoEAS load to a
+    // Vector load must clear zColumnCombo_ (it becomes irrelevant/stale for
+    // a Vector-sourced dataset), mirroring the existing x/y/value clearing
+    // in this same branch.
+    void loadVectorFieldAfterZSelectionClearsZColumnCombo() {
+        Project project;
+        DataTabWidget widget(&project);
+        widget.openFile("fixtures/GOSSAN.DAT");
+        widget.findChild<QComboBox*>("xColumnCombo")->setCurrentIndex(1);
+        widget.findChild<QComboBox*>("yColumnCombo")->setCurrentIndex(2);
+        widget.findChild<QComboBox*>("valueColumnCombo")->setCurrentIndex(5);
+        widget.findChild<QComboBox*>("zColumnCombo")->setCurrentIndex(4); // elevation
+        widget.confirmLoad();
+        QVERIFY(project.dataset()->is3D());
+
+        widget.openVectorFile("fixtures/points.csv");
+
+        QCOMPARE(project.datasetSourceKind(), Project::DatasetSourceKind::Vector);
+        QCOMPARE(widget.findChild<QComboBox*>("zColumnCombo")->count(), 0);
     }
 
     void runTransformAppliesLogAndUpdatesStatusLabel() {

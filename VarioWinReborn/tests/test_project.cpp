@@ -41,11 +41,45 @@ private slots:
     void loadGeoEasFailsGracefullyOnBadPath() {
         Project project;
         QString error;
-        const bool ok = project.loadGeoEas("fixtures/DOES_NOT_EXIST.DAT", 0, 1, 2, &error);
+        const bool ok = project.loadGeoEas("fixtures/DOES_NOT_EXIST.DAT", 0, 1, 2, -1, &error);
 
         QVERIFY(!ok);
         QVERIFY(!project.hasDataset());
         QVERIFY(!error.isEmpty());
+    }
+
+    void loadGeoEasWithZColumnMarksDatasetAs3D() {
+        Project project;
+        // GOSSAN.DAT columns: sample(0), easting(1), northing(2),
+        // elevation(3), length(4), gold(5), silver(6) -- elevation is a
+        // real column already present in this fixture, giving a genuine
+        // ground-truth Z source rather than a synthetic one.
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5, 3));
+        QVERIFY(project.dataset()->is3D());
+        QCOMPARE(project.geoEasZColumn(), 3);
+        QVERIFY(qAbs(project.dataset()->points()[0].z.value() - 458.7) < 1e-9);
+    }
+
+    void loadGeoEasWithoutZColumnStaysDefaultUnchanged2D() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        QVERIFY(!project.dataset()->is3D());
+        QCOMPARE(project.geoEasZColumn(), -1);
+    }
+
+    void saveAndReloadPreservesZColumnSelection() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5, 3));
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath("session_3d.vwproj");
+        QVERIFY(project.saveToFile(path));
+
+        Project reloaded;
+        QVERIFY(reloaded.loadFromFile(path));
+        QVERIFY(reloaded.dataset()->is3D());
+        QCOMPARE(reloaded.geoEasZColumn(), 3);
     }
 
     void declusterRequiresDatasetFirst() {

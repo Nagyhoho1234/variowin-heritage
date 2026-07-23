@@ -102,6 +102,7 @@ private:
     QComboBox* xColumnCombo_;
     QComboBox* yColumnCombo_;
     QComboBox* valueColumnCombo_;
+    QComboBox* zColumnCombo_;
     QComboBox* vectorValueFieldCombo_;
     QPushButton* vectorLoadButton_;
     QString pendingVectorFilePath_;

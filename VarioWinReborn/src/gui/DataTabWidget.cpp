@@ -78,6 +78,9 @@ DataTabWidget::DataTabWidget(Project* project, QWidget* parent)
     valueColumnCombo_ = new QComboBox(this);
     valueColumnCombo_->setObjectName("valueColumnCombo");
 
+    zColumnCombo_ = new QComboBox(this);
+    zColumnCombo_->setObjectName("zColumnCombo");
+
     vectorValueFieldCombo_ = new QComboBox(this);
     vectorValueFieldCombo_->setObjectName("vectorValueFieldCombo");
     vectorLoadButton_ = new QPushButton("Load Selected Field", this);
@@ -141,6 +144,7 @@ DataTabWidget::DataTabWidget(Project* project, QWidget* parent)
     columnForm->addRow("X column:", xColumnCombo_);
     columnForm->addRow("Y column:", yColumnCombo_);
     columnForm->addRow("Value column:", valueColumnCombo_);
+    columnForm->addRow("Z column (optional):", zColumnCombo_);
 
     auto* vectorFieldForm = new QFormLayout;
     vectorFieldForm->addRow("Value field:", vectorValueFieldCombo_);
@@ -219,19 +223,25 @@ void DataTabWidget::openFile(const QString& path) {
     xColumnCombo_->clear();
     yColumnCombo_->clear();
     valueColumnCombo_->clear();
+    zColumnCombo_->clear();
     xColumnCombo_->addItems(names);
     yColumnCombo_->addItems(names);
     valueColumnCombo_->addItems(names);
+    zColumnCombo_->addItem("(none)");
+    zColumnCombo_->addItems(names);
 
     statusLabel_->setText("Ready to load: " + path);
     confirmButton_->setEnabled(true);
 }
 
 void DataTabWidget::confirmLoad() {
+    const int zIndex = zColumnCombo_->currentIndex();
+    const int zColumn = (zIndex <= 0) ? -1 : (zIndex - 1);
+
     QString error;
     const bool ok = project_->loadGeoEas(pendingFilePath_, xColumnCombo_->currentIndex(),
                                           yColumnCombo_->currentIndex(),
-                                          valueColumnCombo_->currentIndex(), &error);
+                                          valueColumnCombo_->currentIndex(), zColumn, &error);
     if (!ok) {
         statusLabel_->setText("Load failed: " + error);
         return;
@@ -327,6 +337,7 @@ void DataTabWidget::loadVectorFieldAndRefresh(const QString& path, const QString
     xColumnCombo_->clear();
     yColumnCombo_->clear();
     valueColumnCombo_->clear();
+    zColumnCombo_->clear();
     pendingFilePath_.clear();
     confirmButton_->setEnabled(false);
 
@@ -458,12 +469,17 @@ void DataTabWidget::refreshFromProject() {
             xColumnCombo_->clear();
             yColumnCombo_->clear();
             valueColumnCombo_->clear();
+            zColumnCombo_->clear();
             xColumnCombo_->addItems(names);
             yColumnCombo_->addItems(names);
             valueColumnCombo_->addItems(names);
+            zColumnCombo_->addItem("(none)");
+            zColumnCombo_->addItems(names);
             xColumnCombo_->setCurrentIndex(project_->geoEasXColumn());
             yColumnCombo_->setCurrentIndex(project_->geoEasYColumn());
             valueColumnCombo_->setCurrentIndex(project_->geoEasValueColumn());
+            zColumnCombo_->setCurrentIndex(
+                project_->geoEasZColumn() < 0 ? 0 : project_->geoEasZColumn() + 1);
         }
         pendingFilePath_ = project_->datasetSourcePath();
         confirmButton_->setEnabled(true);
@@ -487,12 +503,14 @@ void DataTabWidget::refreshFromProject() {
         xColumnCombo_->clear();
         yColumnCombo_->clear();
         valueColumnCombo_->clear();
+        zColumnCombo_->clear();
         pendingFilePath_.clear();
         confirmButton_->setEnabled(false);
     } else {
         xColumnCombo_->clear();
         yColumnCombo_->clear();
         valueColumnCombo_->clear();
+        zColumnCombo_->clear();
         pendingFilePath_.clear();
         confirmButton_->setEnabled(false);
 

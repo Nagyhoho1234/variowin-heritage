@@ -75,7 +75,7 @@ bool transformKindFromString(const QString& text, vw::transform::TransformKind* 
 Project::Project(QObject* parent) : QObject(parent) {}
 
 bool Project::loadGeoEas(const QString& path, int xColumn, int yColumn, int valueColumn,
-                          QString* errorMessage) {
+                          int zColumn, QString* errorMessage) {
     vw::io::GeoEasTable table;
     try {
         table = vw::io::readGeoEas(path.toStdString());
@@ -89,11 +89,15 @@ bool Project::loadGeoEas(const QString& path, int xColumn, int yColumn, int valu
     std::vector<vw::DataPoint> points;
     points.reserve(table.rows.size());
     for (const auto& row : table.rows) {
-        points.push_back(vw::DataPoint{
-            row[static_cast<std::size_t>(xColumn)],
-            row[static_cast<std::size_t>(yColumn)],
-            {row[static_cast<std::size_t>(valueColumn)]},
-            1.0});
+        vw::DataPoint point;
+        point.x = row[static_cast<std::size_t>(xColumn)];
+        point.y = row[static_cast<std::size_t>(yColumn)];
+        point.values = {row[static_cast<std::size_t>(valueColumn)]};
+        point.weight = 1.0;
+        if (zColumn >= 0) {
+            point.z = row[static_cast<std::size_t>(zColumn)];
+        }
+        points.push_back(std::move(point));
     }
 
     dataset_ = vw::Dataset({table.variableNames[static_cast<std::size_t>(valueColumn)]}, points);
@@ -110,6 +114,7 @@ bool Project::loadGeoEas(const QString& path, int xColumn, int yColumn, int valu
     geoEasXColumn_ = xColumn;
     geoEasYColumn_ = yColumn;
     geoEasValueColumn_ = valueColumn;
+    geoEasZColumn_ = zColumn;
     declusterMethod_ = DeclusterMethod::None;
     lastCellDeclusterParams_.reset();
     lastComputeParams_.reset();
@@ -388,6 +393,7 @@ bool Project::saveToFile(const QString& path, QString* errorMessage) const {
             cols["x"] = geoEasXColumn_;
             cols["y"] = geoEasYColumn_;
             cols["value"] = geoEasValueColumn_;
+            cols["z"] = geoEasZColumn_;
             datasetObj["geoEasColumns"] = cols;
         } else {
             datasetObj["loader"] = "vector";
@@ -506,8 +512,11 @@ bool Project::loadFromFile(const QString& path, QString* errorMessage) {
         bool ok = false;
         if (loader == "geoeas") {
             const QJsonObject cols = datasetObj.value("geoEasColumns").toObject();
+            // .toInt(-1): older .vwproj files saved before this plan have no
+            // "z" key at all -- default to -1 ("no Z column"), preserving
+            // their 2D load exactly.
             ok = loadGeoEas(sourcePath, cols.value("x").toInt(), cols.value("y").toInt(),
-                             cols.value("value").toInt(), &loadError);
+                             cols.value("value").toInt(), cols.value("z").toInt(-1), &loadError);
         } else if (loader == "vector") {
             ok = loadVectorFile(sourcePath, datasetObj.value("vectorValueField").toString(),
                                  &loadError);

@@ -31,12 +31,16 @@ public:
     // parameters to record.
     enum class DeclusterMethod { None, Cell, Polygonal };
 
-    // xColumn/yColumn/valueColumn are 0-based indices into the loaded file's
-    // variable list. Returns false (and fills errorMessage if non-null) on
-    // failure; on success, replaces any existing dataset and clears any
+    // xColumn/yColumn/valueColumn/zColumn are 0-based indices into the
+    // loaded file's variable list. zColumn defaults to -1, meaning "no Z
+    // column selected" -- the dataset loads as 2D exactly as it did before
+    // this parameter existed (default-unchanged behavior). Passing a
+    // zColumn >= 0 loads a 3D dataset (Dataset::is3D() becomes true).
+    // Returns false (and fills errorMessage if non-null) on failure; on
+    // success, replaces any existing dataset and clears any
     // decluster/variogram results computed from the previous one.
     bool loadGeoEas(const QString& path, int xColumn, int yColumn, int valueColumn,
-                     QString* errorMessage = nullptr);
+                     int zColumn = -1, QString* errorMessage = nullptr);
 
     // Loads points from a GDAL/OGR-supported vector file (SHP, GeoPackage,
     // or CSV with auto-detected X/Y columns). `valueField` selects which
@@ -131,6 +135,9 @@ public:
     int geoEasXColumn() const { return geoEasXColumn_; }
     int geoEasYColumn() const { return geoEasYColumn_; }
     int geoEasValueColumn() const { return geoEasValueColumn_; }
+    // -1 means no Z column was selected (2D load); only meaningful when
+    // datasetSourceKind() == GeoEas.
+    int geoEasZColumn() const { return geoEasZColumn_; }
 
     // Only meaningful when datasetSourceKind() == Vector: the numeric
     // attribute field name used as the value column, either auto-selected
@@ -206,6 +213,7 @@ private:
     int geoEasXColumn_ = 0;
     int geoEasYColumn_ = 0;
     int geoEasValueColumn_ = 0;
+    int geoEasZColumn_ = -1;
     QString vectorValueField_;
 
     DeclusterMethod declusterMethod_ = DeclusterMethod::None;
