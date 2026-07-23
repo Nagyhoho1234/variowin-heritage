@@ -7,8 +7,11 @@
 #include <QJsonObject>
 #include <QTemporaryDir>
 
+#include <cmath>
+
 #include "Project.hpp"
 #include "vw/geometry/cell_declustering.hpp"
+#include "vw/transform/data_transform.hpp"
 #include "vw/types/variogram_model.hpp"
 #include "vw/variogram/experimental_variogram.hpp"
 
@@ -443,6 +446,102 @@ private slots:
         // success.
         QVERIFY(project.hasDataset());
         QVERIFY(!project.hasVariogram());
+    }
+
+    void appliesLogTransformInPlaceAndTracksRecipe() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        const double originalFirstValue = project.dataset()->points()[0].values[0];
+
+        QSignalSpy datasetSpy(&project, &Project::datasetChanged);
+        QVERIFY(project.applyTransform(vw::transform::TransformKind::Log, 0.0));
+        QCOMPARE(datasetSpy.count(), 1);
+
+        QCOMPARE(project.dataTransform(), vw::transform::TransformKind::Log);
+        QCOMPARE(project.dataTransformLogShift(), 0.0);
+        QVERIFY(std::abs(project.dataset()->points()[0].values[0] - std::log(originalFirstValue)) <
+                1e-9);
+    }
+
+    void logTransformGuardFailureLeavesDatasetUntouched() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        const double originalFirstValue = project.dataset()->points()[0].values[0];
+
+        QString error;
+        QVERIFY(!project.applyTransform(vw::transform::TransformKind::Log, -1000.0, &error));
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(project.dataTransform(), vw::transform::TransformKind::None);
+        QCOMPARE(project.dataset()->points()[0].values[0], originalFirstValue);
+    }
+
+    void switchingTransformsAlwaysRederivesFromOriginalValues() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        const double originalFirstValue = project.dataset()->points()[0].values[0];
+
+        QVERIFY(project.applyTransform(vw::transform::TransformKind::Log, 0.0));
+        QVERIFY(project.applyTransform(vw::transform::TransformKind::None));
+        QCOMPARE(project.dataset()->points()[0].values[0], originalFirstValue);
+
+        QVERIFY(project.applyTransform(vw::transform::TransformKind::NormalScore));
+        QCOMPARE(project.dataTransform(), vw::transform::TransformKind::NormalScore);
+        QVERIFY(!project.normalScoreLookupTable().empty());
+
+        // Re-deriving Log from originalValues_, NOT from the NormalScore-
+        // transformed values sitting in the dataset a moment ago.
+        QVERIFY(project.applyTransform(vw::transform::TransformKind::Log, 0.0));
+        QVERIFY(std::abs(project.dataset()->points()[0].values[0] - std::log(originalFirstValue)) <
+                1e-9);
+    }
+
+    void redeclusteringResetsDataTransform() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        QVERIFY(project.applyTransform(vw::transform::TransformKind::NormalScore));
+        QCOMPARE(project.dataTransform(), vw::transform::TransformKind::NormalScore);
+
+        QVERIFY(project.declusterPolygon());
+
+        QCOMPARE(project.dataTransform(), vw::transform::TransformKind::None);
+        QVERIFY(project.normalScoreLookupTable().empty());
+    }
+
+    void applyTransformFailsWithoutADataset() {
+        Project project;
+        QVERIFY(!project.applyTransform(vw::transform::TransformKind::Log, 0.0));
+    }
+
+    void saveAndLoadRoundTripsDataTransform() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        QVERIFY(project.applyTransform(vw::transform::TransformKind::Log, 2.5));
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath("transform_session.vwproj");
+        QVERIFY(project.saveToFile(path));
+
+        Project reloaded;
+        QVERIFY(reloaded.loadFromFile(path));
+
+        QCOMPARE(reloaded.dataTransform(), vw::transform::TransformKind::Log);
+        QCOMPARE(reloaded.dataTransformLogShift(), 2.5);
+        QCOMPARE(reloaded.dataset()->points()[0].values[0], project.dataset()->points()[0].values[0]);
+    }
+
+    void saveAndLoadOmitsTransformSectionWhenNoneApplied() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath("no_transform_session.vwproj");
+        QVERIFY(project.saveToFile(path));
+
+        Project reloaded;
+        QVERIFY(reloaded.loadFromFile(path));
+        QCOMPARE(reloaded.dataTransform(), vw::transform::TransformKind::None);
     }
 };
 

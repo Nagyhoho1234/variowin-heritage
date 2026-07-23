@@ -7,6 +7,7 @@
 #include <optional>
 
 #include "vw/geometry/cell_declustering.hpp"
+#include "vw/transform/data_transform.hpp"
 #include "vw/types/dataset.hpp"
 #include "vw/types/experimental_variogram.hpp"
 #include "vw/types/variogram_model.hpp"
@@ -80,6 +81,34 @@ public:
     bool hasModel() const { return model_.has_value(); }
     const vw::VariogramModel* model() const { return model_ ? &*model_ : nullptr; }
 
+    // Applies (or clears, via vw::transform::TransformKind::None) a value
+    // transform to the dataset's active value column, in place. See
+    // vw::transform::applyLogTransform/applyNormalScoreTransform for the
+    // exact algorithms. Returns false without effect if hasDataset() is
+    // false, or (Log only) if any value + logShift <= 0 for any point (fills
+    // errorMessage with the offending point/value -- nothing is mutated on
+    // failure, computed into a local buffer first). Normal-Score always
+    // succeeds if a dataset is loaded -- it uses each point's CURRENT weight
+    // (1.0 if no declustering has run yet, else the declustered weight),
+    // per the design doc's declustering-interaction rationale. On success,
+    // resets any computed variogram (the values it was computed from just
+    // changed) and emits the EXISTING datasetChanged()/variogramChanged()
+    // signals -- no new signal is introduced.
+    bool applyTransform(vw::transform::TransformKind kind, double logShift = 0.0,
+                         QString* errorMessage = nullptr);
+
+    vw::transform::TransformKind dataTransform() const { return dataTransform_; }
+    // Only meaningful when dataTransform() == Log.
+    double dataTransformLogShift() const { return dataTransformLogShift_; }
+
+    // Only meaningful when dataTransform() == NormalScore; empty otherwise.
+    // Sorted, de-duplicated forward mapping, kept for a possible future
+    // back-transform -- nothing in this codebase consumes it yet (see design
+    // doc's "Forward-only, no back-transform bookkeeping needed today").
+    const std::vector<vw::transform::NormalScoreLookupEntry>& normalScoreLookupTable() const {
+        return normalScoreLookupTable_;
+    }
+
     DatasetSourceKind datasetSourceKind() const { return datasetSourceKind_; }
     QString datasetSourcePath() const { return datasetSourcePath_; }
     // Only meaningful when datasetSourceKind() == GeoEas.
@@ -151,6 +180,11 @@ private:
     std::optional<vw::geometry::CellDeclusterParams> lastCellDeclusterParams_;
 
     std::optional<vw::variogram::ComputeParams> lastComputeParams_;
+
+    std::vector<double> originalValues_; // raw, as-loaded value column, parallel to dataset_->points()
+    vw::transform::TransformKind dataTransform_ = vw::transform::TransformKind::None;
+    double dataTransformLogShift_ = 0.0;
+    std::vector<vw::transform::NormalScoreLookupEntry> normalScoreLookupTable_;
 };
 
 // Reads just the title/variable-name header of a GeoEAS file, without loading

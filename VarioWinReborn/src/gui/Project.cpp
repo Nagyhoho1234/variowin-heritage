@@ -52,6 +52,22 @@ QJsonObject directionToJson(const vw::variogram::DirectionalParams& d) {
     return obj;
 }
 
+QString transformKindToString(vw::transform::TransformKind kind) {
+    switch (kind) {
+        case vw::transform::TransformKind::None: return "none";
+        case vw::transform::TransformKind::Log: return "log";
+        case vw::transform::TransformKind::NormalScore: return "normalScore";
+    }
+    return "none";
+}
+
+bool transformKindFromString(const QString& text, vw::transform::TransformKind* out) {
+    if (text == "none") { *out = vw::transform::TransformKind::None; return true; }
+    if (text == "log") { *out = vw::transform::TransformKind::Log; return true; }
+    if (text == "normalScore") { *out = vw::transform::TransformKind::NormalScore; return true; }
+    return false;
+}
+
 } // namespace
 
 Project::Project(QObject* parent) : QObject(parent) {}
@@ -79,6 +95,14 @@ bool Project::loadGeoEas(const QString& path, int xColumn, int yColumn, int valu
     }
 
     dataset_ = vw::Dataset({table.variableNames[static_cast<std::size_t>(valueColumn)]}, points);
+    originalValues_.clear();
+    originalValues_.reserve(points.size());
+    for (const auto& p : points) {
+        originalValues_.push_back(p.values[0]);
+    }
+    dataTransform_ = vw::transform::TransformKind::None;
+    dataTransformLogShift_ = 0.0;
+    normalScoreLookupTable_.clear();
     datasetSourceKind_ = DatasetSourceKind::GeoEas;
     datasetSourcePath_ = path;
     geoEasXColumn_ = xColumn;
@@ -146,6 +170,14 @@ bool Project::loadVectorFile(const QString& path, QString* errorMessage) {
     }
 
     dataset_ = vw::Dataset({valueFieldName}, points);
+    originalValues_.clear();
+    originalValues_.reserve(points.size());
+    for (const auto& p : points) {
+        originalValues_.push_back(p.values[0]);
+    }
+    dataTransform_ = vw::transform::TransformKind::None;
+    dataTransformLogShift_ = 0.0;
+    normalScoreLookupTable_.clear();
     datasetSourceKind_ = DatasetSourceKind::Vector;
     datasetSourcePath_ = path;
     declusterMethod_ = DeclusterMethod::None;
@@ -171,6 +203,22 @@ bool Project::declusterCell(const vw::geometry::CellDeclusterParams& params) {
     declusterMethod_ = DeclusterMethod::Cell;
     lastCellDeclusterParams_ = params;
     lastComputeParams_.reset();
+    if (dataTransform_ != vw::transform::TransformKind::None) {
+        // Declustering just changed each point's weight -- any previously
+        // applied transform (normal-score in particular, since it's a
+        // function of weight) was derived from the old weights and is now
+        // stale. Restore the untransformed values and require an explicit
+        // re-apply, matching the design doc's declustering-interaction
+        // rationale, rather than silently re-deriving a new result
+        // underneath a variogram the user may already be looking at.
+        auto& points = dataset_->points();
+        for (std::size_t i = 0; i < points.size(); ++i) {
+            points[i].values[0] = originalValues_[i];
+        }
+        dataTransform_ = vw::transform::TransformKind::None;
+        dataTransformLogShift_ = 0.0;
+        normalScoreLookupTable_.clear();
+    }
     variogram_.reset();
 
     emit datasetChanged();
@@ -196,6 +244,22 @@ bool Project::declusterPolygon() {
     declusterMethod_ = DeclusterMethod::Polygonal;
     lastCellDeclusterParams_.reset();
     lastComputeParams_.reset();
+    if (dataTransform_ != vw::transform::TransformKind::None) {
+        // Declustering just changed each point's weight -- any previously
+        // applied transform (normal-score in particular, since it's a
+        // function of weight) was derived from the old weights and is now
+        // stale. Restore the untransformed values and require an explicit
+        // re-apply, matching the design doc's declustering-interaction
+        // rationale, rather than silently re-deriving a new result
+        // underneath a variogram the user may already be looking at.
+        auto& points = dataset_->points();
+        for (std::size_t i = 0; i < points.size(); ++i) {
+            points[i].values[0] = originalValues_[i];
+        }
+        dataTransform_ = vw::transform::TransformKind::None;
+        dataTransformLogShift_ = 0.0;
+        normalScoreLookupTable_.clear();
+    }
     variogram_.reset();
 
     emit datasetChanged();
@@ -218,6 +282,57 @@ bool Project::computeVariogram(const vw::variogram::ComputeParams& params) {
 void Project::setModel(const vw::VariogramModel& model) {
     model_ = model;
     emit modelChanged();
+}
+
+bool Project::applyTransform(vw::transform::TransformKind kind, double logShift,
+                              QString* errorMessage) {
+    if (!dataset_) {
+        return false;
+    }
+
+    std::vector<double> transformedValues;
+    std::vector<vw::transform::NormalScoreLookupEntry> lookupTable;
+
+    switch (kind) {
+        case vw::transform::TransformKind::None:
+            transformedValues = originalValues_;
+            break;
+        case vw::transform::TransformKind::Log:
+            try {
+                transformedValues = vw::transform::applyLogTransform(originalValues_, logShift);
+            } catch (const std::exception& e) {
+                if (errorMessage) {
+                    *errorMessage = QString::fromStdString(e.what());
+                }
+                return false;
+            }
+            break;
+        case vw::transform::TransformKind::NormalScore: {
+            std::vector<double> weights;
+            weights.reserve(dataset_->pointCount());
+            for (const auto& p : dataset_->points()) {
+                weights.push_back(p.weight);
+            }
+            transformedValues =
+                vw::transform::applyNormalScoreTransform(originalValues_, weights, &lookupTable);
+            break;
+        }
+    }
+
+    auto& points = dataset_->points();
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        points[i].values[0] = transformedValues[i];
+    }
+
+    dataTransform_ = kind;
+    dataTransformLogShift_ = (kind == vw::transform::TransformKind::Log) ? logShift : 0.0;
+    normalScoreLookupTable_ = std::move(lookupTable);
+    lastComputeParams_.reset();
+    variogram_.reset();
+
+    emit datasetChanged();
+    emit variogramChanged();
+    return true;
 }
 
 bool Project::saveToFile(const QString& path, QString* errorMessage) const {
@@ -258,6 +373,15 @@ bool Project::saveToFile(const QString& path, QString* errorMessage) const {
         declusterObj["method"] = "none";
     }
     root["decluster"] = declusterObj;
+
+    if (dataTransform_ != vw::transform::TransformKind::None) {
+        QJsonObject transformObj;
+        transformObj["kind"] = transformKindToString(dataTransform_);
+        if (dataTransform_ == vw::transform::TransformKind::Log) {
+            transformObj["logShift"] = dataTransformLogShift_;
+        }
+        root["transform"] = transformObj;
+    }
 
     if (lastComputeParams_) {
         QJsonObject variogramObj;
@@ -405,6 +529,26 @@ bool Project::loadFromFile(const QString& path, QString* errorMessage) {
                 }
                 return false;
             }
+        }
+    }
+
+    if (root.contains("transform")) {
+        const QJsonObject transformObj = root.value("transform").toObject();
+        vw::transform::TransformKind kind;
+        if (!transformKindFromString(transformObj.value("kind").toString(), &kind)) {
+            if (errorMessage) {
+                *errorMessage = "Unknown transform kind in project file: " + path;
+            }
+            return false;
+        }
+        const double logShift = transformObj.value("logShift").toDouble(0.0);
+        QString transformError;
+        if (!applyTransform(kind, logShift, &transformError)) {
+            if (errorMessage) {
+                *errorMessage = "Failed to replay data transform from project file (" + path +
+                                 "): " + transformError;
+            }
+            return false;
         }
     }
 
