@@ -473,10 +473,141 @@ Execution mode: strictly sequential (3 tasks: Task1 OK solver blocks Task2 LOOCV
 ## debt logged above, not blocking: LOOCV's per-point solves could run in parallel for a real
 ## speedup; a couple of perf/style/latent-edge-case items.
 
-## Note: Plan 14 (Data Transforms) is tracked in its own worktree
-## (C:\claude-variowin-transforms-wt, branch feature/data-transforms), running concurrently with
-## this plan. See that worktree's own progress.md copy for its ledger; reconciled into master's
-## canonical progress.md when both branches merge.
+## Process note (2026-07-23): after Plan 13 merged, user pointed out that "parallel
+## implementation" hadn't actually been happening -- Data Transforms (Plan 14) design was
+## approved but never started while LOOCV ran to completion alone. Corrected: Plan 14 (Data
+## Transforms) and Plan 15 (Multi-Direction Anisotropic Auto-Fit, the natural Plan-11 follow-on)
+## now both run in their own worktrees (feature/data-transforms, feature/anisotropic-autofit)
+## concurrently with each other, going forward multiple plans should be kept in flight rather
+## than one at a time whenever they're independent.
+
+# Plan 14: Data Transforms (Log / Normal-Score) — Progress Ledger
+
+Plan: docs/superpowers/plans/2026-07-23-variowin-reborn-data-transforms.md
+Design: docs/superpowers/specs/2026-07-23-variowin-reborn-data-transforms-design.md
+Worktree: C:\claude-variowin-transforms-wt (branch feature/data-transforms, created at 93d86f3)
+Normal-score: weighted Hazen plotting position using declustering weight when present
+(p_i=(cumWeight-0.5*w_i)/totalWeight -> Phi^-1(p_i) via Acklam's approximation, matches GSLIB's
+nscore.f), ties averaged into one shared plotting position, reduces exactly to classic unweighted
+(rank-0.5)/n when all weights are 1.0. Log: ln(value+shift), hard guard on value+shift<=0.
+Forward-only (no back-transform consumer exists yet -- confirmed via reading the GSLIB exporter,
+which only ever emits fitted model parameters, never raw/estimated point values).
+Execution mode: strictly sequential (3 tasks: Task1 core math blocks Task2 Project wiring blocks
+Task3 GUI)
+- Task 1: complete (commit 513c177, applyLogTransform/applyNormalScoreTransform, new
+  DataTransformTest ctest target). Note: brief's stated expected final count (27) was stale --
+  this worktree branched AFTER Plan 13/LOOCV merged its own 2 new tests into master, so the true
+  starting count was 28, making 29 correct; implementer caught and correctly handled this rather
+  than blindly chasing the stale number. Review: Spec byte-for-byte compliant, Task quality
+  approved. Reviewer independently re-derived the weighted-Hazen-reduces-to-classic-unweighted
+  claim algebraically (confirmed true), hand-traced the tie-averaging test case and the weighted
+  test case against the code, and cross-checked Acklam's coefficients against the published
+  algorithm. 2 Warnings found (should-fix before Task 2 consumes this API): (1)
+  applyNormalScoreTransform's documented weights.size()==values.size() precondition was never
+  enforced, an out-of-bounds UB risk on mismatch; (2) non-positive weights could silently drive
+  the Hazen plotting position to NaN/Inf via inverseNormalCdf instead of failing cleanly. Fixed
+  in commit db18a30 (both cases now throw std::invalid_argument before any indexing/computation
+  that could misbehave, matching applyLogTransform's existing exception style). Re-review:
+  confirmed both guards correctly placed and unconditional; found one of the two new regression
+  tests (normalScoreTransformThrowsOnNonPositiveWeight) used an input that wouldn't actually have
+  triggered NaN/Inf pre-fix (a test-fidelity nit, not a production defect -- the guard itself is
+  unconditional and correctly blocks every non-positive weight regardless of position) --
+  recommended replacing the test input with an all-zero-weights or zero-weight-first case;
+  carried forward as Minor debt for final-review triage rather than spending another round-trip
+  on a one-line test-data fix. Independently rebuilt and reran ctest on both platforms: 29/29.
+- Task 2: complete (commit 8d20983, Project::applyTransform + recipe tracking -- transform
+  selector reads declustered weights automatically since it just reads each point's current
+  weight, redeclustering after a transform restores original values AND resets the transform
+  state, not just a flag). Review: Spec compliant, reviewer independently ran the full suite
+  rather than trusting the report (29/29 confirmed). 1 Important finding: the Log branch of
+  applyTransform's switch wraps its call in try/catch, but the NormalScore branch did not --
+  Task 1's applyNormalScoreTransform throws on any non-positive weight, and while cell-declustered
+  weights are provably always positive, declusterPolygon's per-point weight is NOT individually
+  guarded against a degenerate zero-area Voronoi cell (only the aggregate sumAreas<=0 case is
+  guarded), so a boundary-adjacent point could in principle produce weight==0.0 and throw
+  UNCAUGHT -- exactly the failure class this codebase got burned by in Plan 12. Also flagged: the
+  existing redecluster-after-transform test verified the state flag reset but never actually
+  asserted the dataset VALUES were restored (the highest-value thing to check for this class of
+  bug), even though the code was independently confirmed correct by the reviewer. Both fixed in
+  commit 0935ae0: NormalScore branch now wrapped in the same try/catch pattern as Log; the
+  existing test extended with a value-restoration assertion; new regression test added
+  (normalScoreGuardFailureLeavesDatasetUntouched) using this suite's first friend-class white-box
+  test access (`friend class TestProject`) after real geometric triggers proved numerically
+  unreliable (GEOS throws its own TopologyException before an exact 0.0 weight is reachable) --
+  disclosed candidly in both the fix report and inline comments, not hidden. Re-review: confirmed
+  the guard is correctly placed before any state mutation, confirmed the friend-class test
+  genuinely exercises the real production throw condition (not a fabricated one) and that no
+  cleaner black-box alternative was realistically available given Project's design, confirmed the
+  value-restoration assertion is a real comparison not a flag check, independently rebuilt and
+  ran the full suite down to individual QTest slots (37/37 including init/cleanup). One
+  non-blocking suggestion carried forward for final-review triage: the friend grant exposes the
+  entire TestProject fixture's access, not just the one line needed -- a narrower dedicated
+  accessor would keep the blast radius to a single purpose if this pattern is reused elsewhere.
+  Independently reconfirmed 29/29 on Windows; Linux not independently re-verified on the re-
+  review pass (implementer's own report already covered it, per the skill's guidance against
+  redundant re-verification of the same platform/commit).
+
+- Task 3: complete (commit c372bd1, Transform group box -- None/Log/Normal-Score selector +
+  shift-value input in DataTabWidget, wired to Project::applyTransform). Review: Spec compliant.
+  1 Important finding: transformCombo_/logShiftSpin_/transformStatusLabel_ could show a
+  selection that doesn't match Project's actual dataTransform() state across 4 reachable flows
+  (a failed transform attempt, redeclustering, GeoEAS reload, vector-file reload) -- the exact
+  stale-tab bug class this codebase fixed in Plan 10. Fixed in commit 001cf3a
+  (syncTransformControlsFromProject() helper called from all identified sites). Re-review: found
+  the fix left a 5th residual gap -- transformStatusLabel_ specifically (not the combo) stayed
+  stale after a reload, since the helper deliberately never touches the label. Fixed in commit
+  d982670 (explicit label reset in confirmLoad()/browseAndLoadVectorFile()). Second re-review:
+  found yet ANOTHER gap -- refreshFromProject() (reachable via MainWindow's persistent-widget
+  "Open Project..." flow) also never resynced the label, concretely reproducible (apply a
+  transform, open a different saved project, label stays stale) since MainWindow constructs one
+  DataTabWidget for the app's lifetime. Fixed in commit 8c3d583 (label resync added to
+  refreshFromProject(), consolidated all 4 non-runTransform sites into a shared
+  updateTransformStatusLabel() helper). Third re-review: instructed to be skeptical given 2
+  prior "complete" claims each missed a site -- performed an exhaustive independent trace of
+  every Project::dataTransform_ write site at the Project.cpp level (5 writes: loadGeoEas,
+  loadVectorFile, declusterCell, declusterPolygon, applyTransform) and confirmed by grep these
+  are reachable from exactly DataTabWidget's 4 slots plus Project::loadFromFile (only reachable
+  via MainWindow::openProject(), which always calls refreshFromProject()) -- confirmed no 6th
+  site exists, confirmed the consolidation refactor is behaviorally identical to the pre-refactor
+  per-site logic (pure refactor, no regression), confirmed the new regression test genuinely
+  reuses one long-lived widget instance (the pattern needed to catch this class of bug, per the
+  earlier finding that fresh-instance-per-test tests were masking it). Verdict: CLOSED, no
+  remaining gaps. Independently rebuilt and reran ctest on both platforms at every stage: 29/29
+  throughout all 3 fix rounds.
+
+## Plan 14 status: task loop COMPLETE (3/3 tasks reviewed clean, with a 3-round fix chain on
+## Task 3's stale-GUI-state finding that took real persistence to close exhaustively rather than
+## declaring victory early). Proceeding to final whole-branch review before reporting done.
+
+## Final review (Opus): Approve, ready to merge. Explicitly instructed NOT to trust the third
+## re-reviewer's "CLOSED" verdict on the staleness chain and to sweep independently -- did so,
+## enumerating every Project::dataTransform_ write site and its GUI resync path in a table,
+## specifically checking two things a shallow pass would miss: (1) runDeclustering()'s early
+## failure return correctly does NOT resync because declusterCell/declusterPolygon only return
+## false BEFORE reaching their dataTransform_ reset blocks, so state is provably unchanged on
+## failure -- not a 6th gap; (2) MainWindow::openProject() calls all three tabs'
+## refreshFromProject() unconditionally on success/partial-failure/failure, covering every
+## loadFromFile partial-mutation path. Confirmed genuinely closed. Adjudicated the 3
+## carried-forward debt items: (1) Task 1's test-fidelity nit -- FIXED (commit 01b4188, traced
+## the pre-guard behavior by hand, confirmed the original weights={1.0,0.0,1.0} test input
+## produces a perfectly valid p=0.5 pre-guard and never reaches the NaN/Inf path its own comment
+## claims to test, replaced with weights={0.0,1.0,1.0} which genuinely triggers it); (2) the
+## friend class TestProject breadth -- deliberately NOT narrowed, judged that a dedicated
+## test-only mutator on the production API would be a WORSE blast radius than a friend
+## declaration inert outside the test binary, and friend<TestFixture> is the standard QtTest
+## white-box idiom, already clearly documented; (3) Task 3's 3-round fix chain -- checked for
+## scar tissue specifically and found none of the bad kinds (no dead code, no inconsistent
+## messaging), only a trivial 2-line ternary duplication between runTransform()'s success path
+## and updateTransformStatusLabel() judged not worth refactoring fully-tested GUI code for at
+## the merge gate. Independently rebuilt and reran ctest on both platforms after the fix: 29/29.
+
+## Plan 14 status: COMPLETE. Data transforms (log/normal-score) now let a user pre-process
+## skewed data before computing an experimental variogram, following GSLIB's normal-score
+## convention and correctly interacting with declustering (weighted) and project save/load. The
+## Task 3 GUI-staleness bug took 3 fix-and-re-review rounds to close exhaustively -- worth
+## noting as a real example of a bug that looked closed twice before it actually was, and only
+## closing because each re-review was instructed to independently verify rather than trust the
+## prior "done" claim.
 
 # Plan 15: Multi-Direction Anisotropic Auto-Fit — Progress Ledger
 
@@ -572,7 +703,9 @@ Execution mode: strictly sequential (2 tasks: Task1 LM core blocks Task2 GUI wir
 ## (predates this plan); Power structures displaying their exponent in the "Minor Range" column
 ## in the anisotropic write-back (cosmetic, consistent with Plan 11's existing convention).
 
-## Plan 15 status: COMPLETE. 15 plans delivered this session total. Multi-direction anisotropic
+## Plan 15 status: COMPLETE. 15 plans delivered this session total (Plans 14 and 15 both
+## implemented concurrently in separate worktrees per the parallel-implementation process note
+## above; Plan 15 merged into master first, Plan 14 second). Multi-direction anisotropic
 ## auto-fit closes the gap flagged when Plan 11 shipped -- a user with 3+ configured directions
 ## can now auto-fit a genuine anisotropy ellipse instead of hand-tuning minor range/angle, with
 ## an isotropic-only override for when they don't want that. Follow-up debt logged above, not

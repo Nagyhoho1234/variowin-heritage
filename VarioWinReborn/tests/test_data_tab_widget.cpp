@@ -9,6 +9,7 @@
 #include "DataTabWidget.hpp"
 #include "Project.hpp"
 #include "vw/geometry/cell_declustering.hpp"
+#include "vw/transform/data_transform.hpp"
 
 class TestDataTabWidget : public QObject {
     Q_OBJECT
@@ -112,6 +113,329 @@ private slots:
         QCOMPARE(methodCombo->currentIndex(), 0); // Cell
         QCOMPARE(widget.findChild<QSpinBox*>("numCellSizesSpin")->value(), 3);
         QCOMPARE(widget.findChild<QDoubleSpinBox*>("minCellSizeSpin")->value(), 50.0);
+    }
+
+    void runTransformAppliesLogAndUpdatesStatusLabel() {
+        Project project;
+        DataTabWidget widget(&project);
+        widget.openFile("fixtures/GOSSAN.DAT");
+        widget.findChild<QComboBox*>("xColumnCombo")->setCurrentIndex(1);
+        widget.findChild<QComboBox*>("yColumnCombo")->setCurrentIndex(2);
+        widget.findChild<QComboBox*>("valueColumnCombo")->setCurrentIndex(5);
+        widget.confirmLoad();
+
+        auto* transformCombo = widget.findChild<QComboBox*>("transformCombo");
+        QVERIFY(transformCombo != nullptr);
+        transformCombo->setCurrentIndex(1); // "Log"
+
+        widget.runTransform();
+
+        QCOMPARE(project.dataTransform(), vw::transform::TransformKind::Log);
+        auto* statusLabel = widget.findChild<QLabel*>("transformStatusLabel");
+        QVERIFY(statusLabel != nullptr);
+        QVERIFY(!statusLabel->text().isEmpty());
+        QVERIFY(!statusLabel->text().contains("failed"));
+    }
+
+    void runTransformSurfacesGuardFailureInStatusLabel() {
+        Project project;
+        DataTabWidget widget(&project);
+        widget.openFile("fixtures/GOSSAN.DAT");
+        widget.findChild<QComboBox*>("xColumnCombo")->setCurrentIndex(1);
+        widget.findChild<QComboBox*>("yColumnCombo")->setCurrentIndex(2);
+        widget.findChild<QComboBox*>("valueColumnCombo")->setCurrentIndex(5);
+        widget.confirmLoad();
+
+        auto* transformCombo = widget.findChild<QComboBox*>("transformCombo");
+        transformCombo->setCurrentIndex(1); // "Log"
+        // GOSSAN.DAT's gold column is always positive -- a large negative
+        // shift makes every value + shift <= 0, guaranteed to trip the guard.
+        widget.findChild<QDoubleSpinBox*>("logShiftSpin")->setValue(-1000.0);
+
+        widget.runTransform();
+
+        QCOMPARE(project.dataTransform(), vw::transform::TransformKind::None);
+        auto* statusLabel = widget.findChild<QLabel*>("transformStatusLabel");
+        QVERIFY(statusLabel->text().contains("failed"));
+    }
+
+    void logShiftSpinIsOnlyEnabledForLogTransform() {
+        Project project;
+        DataTabWidget widget(&project);
+
+        auto* transformCombo = widget.findChild<QComboBox*>("transformCombo");
+        auto* logShiftSpin = widget.findChild<QDoubleSpinBox*>("logShiftSpin");
+        QVERIFY(transformCombo != nullptr);
+        QVERIFY(logShiftSpin != nullptr);
+        QVERIFY(!logShiftSpin->isEnabled()); // "None" is the default selection
+
+        transformCombo->setCurrentIndex(1); // "Log"
+        QVERIFY(logShiftSpin->isEnabled());
+
+        transformCombo->setCurrentIndex(2); // "Normal Score"
+        QVERIFY(!logShiftSpin->isEnabled());
+    }
+
+    void refreshFromProjectRestoresTransformSelection() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        QVERIFY(project.applyTransform(vw::transform::TransformKind::Log, 3.5));
+
+        DataTabWidget widget(&project);
+        widget.refreshFromProject();
+
+        auto* transformCombo = widget.findChild<QComboBox*>("transformCombo");
+        QCOMPARE(transformCombo->currentIndex(), 1); // "Log"
+        auto* logShiftSpin = widget.findChild<QDoubleSpinBox*>("logShiftSpin");
+        QCOMPARE(logShiftSpin->value(), 3.5);
+    }
+
+    // Regression test for gap #1: a successful transform followed by a
+    // failed transform attempt must not leave transformCombo_ stuck on the
+    // rejected selection -- it should revert to reflect Project's actual
+    // (unchanged) dataTransform() state.
+    void runTransformFailureRevertsComboToProjectState() {
+        Project project;
+        DataTabWidget widget(&project);
+        widget.openFile("fixtures/GOSSAN.DAT");
+        widget.findChild<QComboBox*>("xColumnCombo")->setCurrentIndex(1);
+        widget.findChild<QComboBox*>("yColumnCombo")->setCurrentIndex(2);
+        widget.findChild<QComboBox*>("valueColumnCombo")->setCurrentIndex(5);
+        widget.confirmLoad();
+
+        auto* transformCombo = widget.findChild<QComboBox*>("transformCombo");
+        auto* logShiftSpin = widget.findChild<QDoubleSpinBox*>("logShiftSpin");
+
+        // First, successfully apply a Log transform so the combo starts on
+        // something other than "None".
+        transformCombo->setCurrentIndex(1); // "Log"
+        widget.runTransform();
+        QCOMPARE(project.dataTransform(), vw::transform::TransformKind::Log);
+        QCOMPARE(transformCombo->currentIndex(), 1);
+
+        // Now select Log again with a shift that guarantees every value +
+        // shift <= 0, tripping the guard. Project::applyTransform leaves
+        // dataTransform_ unchanged (still Log) on failure, but the combo
+        // was already on "Log" from the prior success -- so exercise the
+        // actual staleness scenario by switching selection and shift to
+        // something that fails while Project's committed state differs
+        // from what the user is attempting.
+        logShiftSpin->setValue(-1000.0);
+        widget.runTransform();
+
+        auto* statusLabel = widget.findChild<QLabel*>("transformStatusLabel");
+        QVERIFY(statusLabel->text().contains("failed"));
+        // dataTransform_ is left unchanged by the failed attempt (still the
+        // previously-applied Log transform from before).
+        QCOMPARE(project.dataTransform(), vw::transform::TransformKind::Log);
+        // The combo must reflect that unchanged committed state, not
+        // whatever partial UI selection was in flight when it failed.
+        QCOMPARE(transformCombo->currentIndex(), 1); // "Log"
+        QCOMPARE(logShiftSpin->value(), project.dataTransformLogShift());
+    }
+
+    // Second half of the gap #1 regression: start from "None", attempt a
+    // Log transform that fails the guard, and confirm the combo reverts to
+    // "None" (project_->dataTransform() is unchanged by the failure)
+    // instead of staying on the rejected "Log" selection.
+    void runTransformFailureFromNoneRevertsComboToNone() {
+        Project project;
+        DataTabWidget widget(&project);
+        widget.openFile("fixtures/GOSSAN.DAT");
+        widget.findChild<QComboBox*>("xColumnCombo")->setCurrentIndex(1);
+        widget.findChild<QComboBox*>("yColumnCombo")->setCurrentIndex(2);
+        widget.findChild<QComboBox*>("valueColumnCombo")->setCurrentIndex(5);
+        widget.confirmLoad();
+
+        auto* transformCombo = widget.findChild<QComboBox*>("transformCombo");
+        transformCombo->setCurrentIndex(1); // "Log"
+        widget.findChild<QDoubleSpinBox*>("logShiftSpin")->setValue(-1000.0);
+
+        widget.runTransform();
+
+        QCOMPARE(project.dataTransform(), vw::transform::TransformKind::None);
+        QCOMPARE(transformCombo->currentIndex(), 0); // "None" -- was "Log" before the fix
+    }
+
+    // Regression test for gap #2: re-declustering after a transform was
+    // applied invalidates the transform (Project resets dataTransform_ to
+    // None), but runDeclustering() previously left transformCombo_ and
+    // transformStatusLabel_ stale.
+    void runDeclusteringResyncsTransformControlsAfterInvalidation() {
+        Project project;
+        DataTabWidget widget(&project);
+        widget.openFile("fixtures/GOSSAN.DAT");
+        widget.findChild<QComboBox*>("xColumnCombo")->setCurrentIndex(1);
+        widget.findChild<QComboBox*>("yColumnCombo")->setCurrentIndex(2);
+        widget.findChild<QComboBox*>("valueColumnCombo")->setCurrentIndex(5);
+        widget.confirmLoad();
+
+        auto* transformCombo = widget.findChild<QComboBox*>("transformCombo");
+        transformCombo->setCurrentIndex(1); // "Log"
+        widget.runTransform();
+        QCOMPARE(project.dataTransform(), vw::transform::TransformKind::Log);
+
+        auto* statusLabel = widget.findChild<QLabel*>("transformStatusLabel");
+        QVERIFY(statusLabel->text().contains("Transform applied"));
+
+        widget.findChild<QSpinBox*>("numCellSizesSpin")->setValue(3);
+        widget.findChild<QDoubleSpinBox*>("minCellSizeSpin")->setValue(50.0);
+        widget.findChild<QDoubleSpinBox*>("maxCellSizeSpin")->setValue(500.0);
+        widget.findChild<QSpinBox*>("numOffsetsSpin")->setValue(2);
+        widget.runDeclustering();
+
+        QCOMPARE(project.dataTransform(), vw::transform::TransformKind::None);
+        QCOMPARE(transformCombo->currentIndex(), 0); // "None" -- was "Log" before the fix
+        QVERIFY(!statusLabel->text().contains("Transform applied"));
+    }
+
+    // Regression test for gap #3: loading a new GeoEAS file resets
+    // Project's dataTransform() to None, but confirmLoad() previously left
+    // transformCombo_ showing the previous dataset's transform selection.
+    void confirmLoadResetsTransformComboToNone() {
+        Project project;
+        DataTabWidget widget(&project);
+        widget.openFile("fixtures/GOSSAN.DAT");
+        widget.findChild<QComboBox*>("xColumnCombo")->setCurrentIndex(1);
+        widget.findChild<QComboBox*>("yColumnCombo")->setCurrentIndex(2);
+        widget.findChild<QComboBox*>("valueColumnCombo")->setCurrentIndex(5);
+        widget.confirmLoad();
+
+        auto* transformCombo = widget.findChild<QComboBox*>("transformCombo");
+        transformCombo->setCurrentIndex(1); // "Log"
+        widget.runTransform();
+        QCOMPARE(project.dataTransform(), vw::transform::TransformKind::Log);
+
+        // Re-load the same GeoEAS file, simulating loading a fresh dataset.
+        widget.openFile("fixtures/GOSSAN.DAT");
+        widget.findChild<QComboBox*>("xColumnCombo")->setCurrentIndex(1);
+        widget.findChild<QComboBox*>("yColumnCombo")->setCurrentIndex(2);
+        widget.findChild<QComboBox*>("valueColumnCombo")->setCurrentIndex(5);
+        widget.confirmLoad();
+
+        QCOMPARE(project.dataTransform(), vw::transform::TransformKind::None);
+        QCOMPARE(transformCombo->currentIndex(), 0); // "None" -- was "Log" before the fix
+    }
+
+    // Regression test for the re-review finding: syncTransformControlsFromProject()
+    // deliberately never touches transformStatusLabel_, but confirmLoad()'s
+    // success path previously called it and stopped there, leaving the label
+    // showing a stale "Transform applied." from a transform applied to the
+    // previously loaded dataset even though the combo and Project's
+    // dataTransform() both now say "None".
+    void confirmLoadResetsTransformStatusLabel() {
+        Project project;
+        DataTabWidget widget(&project);
+        widget.openFile("fixtures/GOSSAN.DAT");
+        widget.findChild<QComboBox*>("xColumnCombo")->setCurrentIndex(1);
+        widget.findChild<QComboBox*>("yColumnCombo")->setCurrentIndex(2);
+        widget.findChild<QComboBox*>("valueColumnCombo")->setCurrentIndex(5);
+        widget.confirmLoad();
+
+        auto* transformCombo = widget.findChild<QComboBox*>("transformCombo");
+        auto* statusLabel = widget.findChild<QLabel*>("transformStatusLabel");
+        transformCombo->setCurrentIndex(1); // "Log"
+        widget.runTransform();
+        QCOMPARE(project.dataTransform(), vw::transform::TransformKind::Log);
+        QVERIFY(statusLabel->text().contains("Transform applied"));
+
+        // Re-load the same GeoEAS file, simulating loading a fresh dataset.
+        widget.openFile("fixtures/GOSSAN.DAT");
+        widget.findChild<QComboBox*>("xColumnCombo")->setCurrentIndex(1);
+        widget.findChild<QComboBox*>("yColumnCombo")->setCurrentIndex(2);
+        widget.findChild<QComboBox*>("valueColumnCombo")->setCurrentIndex(5);
+        widget.confirmLoad();
+
+        QCOMPARE(project.dataTransform(), vw::transform::TransformKind::None);
+        QVERIFY(!statusLabel->text().contains("Transform applied"));
+        QVERIFY(statusLabel->text().contains("No transform"));
+    }
+
+    // Regression test for the re-review finding (follow-up to the
+    // confirmLoad()/browseAndLoadVectorFile() fix above): refreshFromProject()
+    // -- the path MainWindow's "Open Project..." handler calls on its single,
+    // persistent DataTabWidget -- also calls syncTransformControlsFromProject()
+    // and previously stopped there, leaving transformStatusLabel_ showing a
+    // stale "Transform applied." from a transform applied earlier in the same
+    // session even though the combo and Project::dataTransform() both now say
+    // "None". Reuses a single DataTabWidget instance across both phases (a
+    // fresh-instance-per-test structure would never exercise the label's
+    // stale carry-over from a prior session, since a fresh widget's label
+    // starts blank rather than "Transform applied.").
+    void refreshFromProjectResetsTransformStatusLabel() {
+        Project project;
+        DataTabWidget widget(&project);
+        widget.openFile("fixtures/GOSSAN.DAT");
+        widget.findChild<QComboBox*>("xColumnCombo")->setCurrentIndex(1);
+        widget.findChild<QComboBox*>("yColumnCombo")->setCurrentIndex(2);
+        widget.findChild<QComboBox*>("valueColumnCombo")->setCurrentIndex(5);
+        widget.confirmLoad();
+
+        auto* transformCombo = widget.findChild<QComboBox*>("transformCombo");
+        auto* statusLabel = widget.findChild<QLabel*>("transformStatusLabel");
+        transformCombo->setCurrentIndex(1); // "Log"
+        widget.runTransform();
+        QCOMPARE(project.dataTransform(), vw::transform::TransformKind::Log);
+        QVERIFY(statusLabel->text().contains("Transform applied"));
+
+        // Mutate project_ in place the way MainWindow's "Open Project..."
+        // handler does (project_->loadFromFile(), bypassing this widget's
+        // own openFile()/confirmLoad() slots entirely) so that
+        // dataTransform() resets to None without any DataTabWidget slot
+        // having had a chance to resync the label itself -- isolating
+        // refreshFromProject()'s own responsibility to do so.
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        QCOMPARE(project.dataTransform(), vw::transform::TransformKind::None);
+        QVERIFY(statusLabel->text().contains("Transform applied")); // still stale
+
+        widget.refreshFromProject();
+
+        QVERIFY(!statusLabel->text().contains("Transform applied"));
+        QVERIFY(statusLabel->text().contains("No transform"));
+    }
+
+    // Regression test for the "no dataset loaded" Minor finding: clicking
+    // Apply Transform with no dataset loaded must produce an informative
+    // status message instead of a bare "Transform failed: ".
+    void runTransformWithNoDatasetShowsInformativeMessage() {
+        Project project;
+        DataTabWidget widget(&project);
+
+        widget.runTransform();
+
+        auto* statusLabel = widget.findChild<QLabel*>("transformStatusLabel");
+        QCOMPARE(statusLabel->text(), QString("Transform failed: no data loaded."));
+    }
+
+    // Regression test for the logShiftSpin_ Minor finding: moving the
+    // combo away from "Log" via syncTransformControlsFromProject() (here,
+    // triggered by decluster invalidation) must reset the displayed shift
+    // value back to its 0.0 default.
+    void syncTransformControlsResetsLogShiftWhenNotLog() {
+        Project project;
+        DataTabWidget widget(&project);
+        widget.openFile("fixtures/GOSSAN.DAT");
+        widget.findChild<QComboBox*>("xColumnCombo")->setCurrentIndex(1);
+        widget.findChild<QComboBox*>("yColumnCombo")->setCurrentIndex(2);
+        widget.findChild<QComboBox*>("valueColumnCombo")->setCurrentIndex(5);
+        widget.confirmLoad();
+
+        auto* transformCombo = widget.findChild<QComboBox*>("transformCombo");
+        auto* logShiftSpin = widget.findChild<QDoubleSpinBox*>("logShiftSpin");
+        transformCombo->setCurrentIndex(1); // "Log"
+        logShiftSpin->setValue(7.25);
+        widget.runTransform();
+        QCOMPARE(project.dataTransform(), vw::transform::TransformKind::Log);
+        QCOMPARE(logShiftSpin->value(), 7.25);
+
+        widget.findChild<QSpinBox*>("numCellSizesSpin")->setValue(3);
+        widget.findChild<QDoubleSpinBox*>("minCellSizeSpin")->setValue(50.0);
+        widget.findChild<QDoubleSpinBox*>("maxCellSizeSpin")->setValue(500.0);
+        widget.findChild<QSpinBox*>("numOffsetsSpin")->setValue(2);
+        widget.runDeclustering();
+
+        QCOMPARE(project.dataTransform(), vw::transform::TransformKind::None);
+        QCOMPARE(logShiftSpin->value(), 0.0);
     }
 };
 

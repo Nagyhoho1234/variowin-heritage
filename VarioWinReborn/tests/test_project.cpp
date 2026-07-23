@@ -7,8 +7,11 @@
 #include <QJsonObject>
 #include <QTemporaryDir>
 
+#include <cmath>
+
 #include "Project.hpp"
 #include "vw/geometry/cell_declustering.hpp"
+#include "vw/transform/data_transform.hpp"
 #include "vw/types/variogram_model.hpp"
 #include "vw/variogram/experimental_variogram.hpp"
 
@@ -443,6 +446,162 @@ private slots:
         // success.
         QVERIFY(project.hasDataset());
         QVERIFY(!project.hasVariogram());
+    }
+
+    void appliesLogTransformInPlaceAndTracksRecipe() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        const double originalFirstValue = project.dataset()->points()[0].values[0];
+
+        QSignalSpy datasetSpy(&project, &Project::datasetChanged);
+        QVERIFY(project.applyTransform(vw::transform::TransformKind::Log, 0.0));
+        QCOMPARE(datasetSpy.count(), 1);
+
+        QCOMPARE(project.dataTransform(), vw::transform::TransformKind::Log);
+        QCOMPARE(project.dataTransformLogShift(), 0.0);
+        QVERIFY(std::abs(project.dataset()->points()[0].values[0] - std::log(originalFirstValue)) <
+                1e-9);
+    }
+
+    void logTransformGuardFailureLeavesDatasetUntouched() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        const double originalFirstValue = project.dataset()->points()[0].values[0];
+
+        QString error;
+        QVERIFY(!project.applyTransform(vw::transform::TransformKind::Log, -1000.0, &error));
+        QVERIFY(!error.isEmpty());
+        QCOMPARE(project.dataTransform(), vw::transform::TransformKind::None);
+        QCOMPARE(project.dataset()->points()[0].values[0], originalFirstValue);
+    }
+
+    void switchingTransformsAlwaysRederivesFromOriginalValues() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        const double originalFirstValue = project.dataset()->points()[0].values[0];
+
+        QVERIFY(project.applyTransform(vw::transform::TransformKind::Log, 0.0));
+        QVERIFY(project.applyTransform(vw::transform::TransformKind::None));
+        QCOMPARE(project.dataset()->points()[0].values[0], originalFirstValue);
+
+        QVERIFY(project.applyTransform(vw::transform::TransformKind::NormalScore));
+        QCOMPARE(project.dataTransform(), vw::transform::TransformKind::NormalScore);
+        QVERIFY(!project.normalScoreLookupTable().empty());
+
+        // Re-deriving Log from originalValues_, NOT from the NormalScore-
+        // transformed values sitting in the dataset a moment ago.
+        QVERIFY(project.applyTransform(vw::transform::TransformKind::Log, 0.0));
+        QVERIFY(std::abs(project.dataset()->points()[0].values[0] - std::log(originalFirstValue)) <
+                1e-9);
+    }
+
+    void redeclusteringResetsDataTransform() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        const double originalFirstValue = project.dataset()->points()[0].values[0];
+
+        QVERIFY(project.applyTransform(vw::transform::TransformKind::NormalScore));
+        QCOMPARE(project.dataTransform(), vw::transform::TransformKind::NormalScore);
+        // Sanity check that the transform actually changed the value in
+        // place, so the restoration assertion below is meaningful and not
+        // vacuously true.
+        QVERIFY(project.dataset()->points()[0].values[0] != originalFirstValue);
+
+        QVERIFY(project.declusterPolygon());
+
+        QCOMPARE(project.dataTransform(), vw::transform::TransformKind::None);
+        QVERIFY(project.normalScoreLookupTable().empty());
+        // Not just the state flag: the dataset's VALUES must actually be
+        // restored to their original untransformed state, not left holding
+        // stale normal-score output under a flag that merely says "None".
+        QCOMPARE(project.dataset()->points()[0].values[0], originalFirstValue);
+    }
+
+    // Regression test for the reviewer finding on Task 2: applyTransform's
+    // NormalScore branch called vw::transform::applyNormalScoreTransform
+    // unguarded, while the adjacent Log branch already wrapped its call in a
+    // try/catch. applyNormalScoreTransform throws std::invalid_argument if
+    // any point's weight is <= 0 -- reachable in principle from
+    // declusterPolygon's per-point weight formula (weights[i] = (areas[i] /
+    // sumAreas) * n), which is only guarded in aggregate (sumAreas <= 0)
+    // and not per-point, so one point landing on a degenerate zero-area
+    // clipped Voronoi cell could produce weights[i] == 0.0 for that point
+    // alone. Before the fix, that exception propagated straight out of
+    // applyTransform() uncaught -- exactly the failure class Plan 12's
+    // loadFromFile() fix addressed for a different call site.
+    //
+    // A genuine end-to-end trigger (real GOSSAN.DAT/points.csv coordinates
+    // run through the real declusterPolygon Voronoi/GEOS pipeline) was tried
+    // first, per this fix's review guidance, by direct experiment: sweeping
+    // points collinear on a convex-hull edge at shrinking offsets to squeeze
+    // one point's clipped-cell area toward zero. The area does shrink
+    // continuously with the offset, but GEOS's own robustness/precision
+    // guard (a TopologyException on near-duplicate input coordinates) always
+    // triggers first, well before the computed area underflows to an exact
+    // 0.0 -- so no real coordinate set was found that reaches weights[i] ==
+    // 0.0 without GEOS itself already refusing the input. That makes a
+    // geometry-driven trigger numerically unreliable (GEOS-version/platform
+    // dependent) for a deterministic regression test, so this test instead
+    // uses the friend-only access documented on Project (see
+    // Project::TestProject) to set one point's weight to exactly 0.0
+    // directly -- exercising precisely the same applyNormalScoreTransform
+    // throw path, just without depending on luck to reach it via geometry.
+    void normalScoreGuardFailureLeavesDatasetUntouched() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        const double originalFirstValue = project.dataset()->points()[0].values[0];
+
+        // Engineer the degenerate weight applyNormalScoreTransform rejects.
+        project.dataset_->points()[0].weight = 0.0;
+
+        QString error;
+        QVERIFY(!project.applyTransform(vw::transform::TransformKind::NormalScore, 0.0, &error));
+        QVERIFY(!error.isEmpty());
+
+        // Must return false cleanly (not throw out of this call -- an
+        // uncaught exception here would abort the test process instead of
+        // reaching these assertions at all), and leave Project's
+        // dataset/transform state untouched.
+        QCOMPARE(project.dataTransform(), vw::transform::TransformKind::None);
+        QVERIFY(project.normalScoreLookupTable().empty());
+        QCOMPARE(project.dataset()->points()[0].values[0], originalFirstValue);
+    }
+
+    void applyTransformFailsWithoutADataset() {
+        Project project;
+        QVERIFY(!project.applyTransform(vw::transform::TransformKind::Log, 0.0));
+    }
+
+    void saveAndLoadRoundTripsDataTransform() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        QVERIFY(project.applyTransform(vw::transform::TransformKind::Log, 2.5));
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath("transform_session.vwproj");
+        QVERIFY(project.saveToFile(path));
+
+        Project reloaded;
+        QVERIFY(reloaded.loadFromFile(path));
+
+        QCOMPARE(reloaded.dataTransform(), vw::transform::TransformKind::Log);
+        QCOMPARE(reloaded.dataTransformLogShift(), 2.5);
+        QCOMPARE(reloaded.dataset()->points()[0].values[0], project.dataset()->points()[0].values[0]);
+    }
+
+    void saveAndLoadOmitsTransformSectionWhenNoneApplied() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath("no_transform_session.vwproj");
+        QVERIFY(project.saveToFile(path));
+
+        Project reloaded;
+        QVERIFY(reloaded.loadFromFile(path));
+        QCOMPARE(reloaded.dataTransform(), vw::transform::TransformKind::None);
     }
 };
 

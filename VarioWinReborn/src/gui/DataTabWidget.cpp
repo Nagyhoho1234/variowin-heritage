@@ -15,6 +15,8 @@
 #include <QVBoxLayout>
 #include <numeric>
 
+#include "vw/transform/data_transform.hpp"
+
 namespace {
 
 class DatasetTableModel : public QAbstractTableModel {
@@ -111,6 +113,24 @@ DataTabWidget::DataTabWidget(Project* project, QWidget* parent)
     declusterStatsLabel_ = new QLabel(this);
     declusterStatsLabel_->setObjectName("declusterStatsLabel");
 
+    transformCombo_ = new QComboBox(this);
+    transformCombo_->setObjectName("transformCombo");
+    transformCombo_->addItems({"None", "Log", "Normal Score"});
+
+    logShiftSpin_ = new QDoubleSpinBox(this);
+    logShiftSpin_->setObjectName("logShiftSpin");
+    logShiftSpin_->setRange(-1e9, 1e9);
+    logShiftSpin_->setDecimals(6);
+    logShiftSpin_->setValue(0.0);
+    logShiftSpin_->setEnabled(false);
+    logShiftSpin_->setToolTip(
+        "Added to every value before taking the log (ln(value + shift)). Increase this if any "
+        "value is zero or negative.");
+
+    applyTransformButton_ = new QPushButton("Apply Transform", this);
+    transformStatusLabel_ = new QLabel(this);
+    transformStatusLabel_->setObjectName("transformStatusLabel");
+
     auto* columnForm = new QFormLayout;
     columnForm->addRow("X column:", xColumnCombo_);
     columnForm->addRow("Y column:", yColumnCombo_);
@@ -129,6 +149,16 @@ DataTabWidget::DataTabWidget(Project* project, QWidget* parent)
     declusterLayout->addWidget(declusterButton_);
     declusterLayout->addWidget(declusterStatsLabel_);
 
+    auto* transformForm = new QFormLayout;
+    transformForm->addRow("Transform:", transformCombo_);
+    transformForm->addRow("Log shift:", logShiftSpin_);
+
+    auto* transformGroup = new QGroupBox("Transform", this);
+    auto* transformLayout = new QVBoxLayout(transformGroup);
+    transformLayout->addLayout(transformForm);
+    transformLayout->addWidget(applyTransformButton_);
+    transformLayout->addWidget(transformStatusLabel_);
+
     auto* layout = new QVBoxLayout(this);
     layout->addWidget(browseButton_);
     layout->addWidget(loadVectorButton_);
@@ -137,6 +167,7 @@ DataTabWidget::DataTabWidget(Project* project, QWidget* parent)
     layout->addWidget(confirmButton_);
     layout->addWidget(tableView_);
     layout->addWidget(declusterGroup);
+    layout->addWidget(transformGroup);
 
     connect(browseButton_, &QPushButton::clicked, this, &DataTabWidget::browseForFile);
     connect(loadVectorButton_, &QPushButton::clicked, this,
@@ -151,6 +182,9 @@ DataTabWidget::DataTabWidget(Project* project, QWidget* parent)
                 maxCellSizeSpin_->setEnabled(isCell);
                 numOffsetsSpin_->setEnabled(isCell);
             });
+    connect(applyTransformButton_, &QPushButton::clicked, this, &DataTabWidget::runTransform);
+    connect(transformCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+            [this](int index) { logShiftSpin_->setEnabled(index == 1); });
 }
 
 void DataTabWidget::browseForFile() {
@@ -194,6 +228,16 @@ void DataTabWidget::confirmLoad() {
     statusLabel_->setText("Loaded " + QString::number(project_->dataset()->pointCount()) +
                            " points from " + pendingFilePath_);
     refreshTable();
+    // Project::loadGeoEas resets dataTransform_ to None; pull the Transform
+    // group box back in line so it doesn't keep showing a previous
+    // dataset's transform selection.
+    syncTransformControlsFromProject();
+    // syncTransformControlsFromProject() deliberately doesn't touch
+    // transformStatusLabel_ (see its declaration), so without this the
+    // label would keep showing a stale "Transform applied." from before
+    // this load, even though the combo and Project's dataTransform() now
+    // both say "None".
+    updateTransformStatusLabel();
 }
 
 void DataTabWidget::browseAndLoadVectorFile() {
@@ -226,6 +270,16 @@ void DataTabWidget::browseAndLoadVectorFile() {
     statusLabel_->setText("Loaded " + QString::number(project_->dataset()->pointCount()) +
                            " points from " + path + " (value column: \"" + valueField + "\")");
     refreshTable();
+    // Project::loadVectorFile resets dataTransform_ to None; pull the
+    // Transform group box back in line so it doesn't keep showing a
+    // previous dataset's transform selection.
+    syncTransformControlsFromProject();
+    // syncTransformControlsFromProject() deliberately doesn't touch
+    // transformStatusLabel_ (see its declaration), so without this the
+    // label would keep showing a stale "Transform applied." from before
+    // this load, even though the combo and Project's dataTransform() now
+    // both say "None".
+    updateTransformStatusLabel();
 }
 
 void DataTabWidget::runDeclustering() {
@@ -261,6 +315,71 @@ void DataTabWidget::runDeclustering() {
         QString("Naive mean: %1  Declustered mean: %2").arg(naiveMean).arg(weightedMean));
 
     refreshTable();
+    // declusterCell/declusterPolygon silently reset dataTransform_ back to
+    // None (and restore the untransformed values) whenever a transform was
+    // previously applied, since a transform derived from stale weights is
+    // no longer valid. Resync the combo/shift, and the status label with
+    // it, so they don't keep claiming a transform that Project no longer
+    // has applied.
+    syncTransformControlsFromProject();
+    updateTransformStatusLabel();
+}
+
+void DataTabWidget::runTransform() {
+    if (!project_->hasDataset()) {
+        transformStatusLabel_->setText("Transform failed: no data loaded.");
+        return;
+    }
+
+    vw::transform::TransformKind kind = vw::transform::TransformKind::None;
+    switch (transformCombo_->currentIndex()) {
+        case 0: kind = vw::transform::TransformKind::None; break;
+        case 1: kind = vw::transform::TransformKind::Log; break;
+        case 2: kind = vw::transform::TransformKind::NormalScore; break;
+        default: break;
+    }
+
+    QString error;
+    const bool ok = project_->applyTransform(kind, logShiftSpin_->value(), &error);
+    if (!ok) {
+        transformStatusLabel_->setText("Transform failed: " + error);
+        // Project::applyTransform leaves dataTransform_ unchanged on
+        // failure, but transformCombo_/logShiftSpin_ already reflect the
+        // user's rejected selection (e.g. "Log" with a bad shift) -- pull
+        // them back in line with Project's actual (unchanged) state rather
+        // than leaving the combo showing a selection that never took
+        // effect.
+        syncTransformControlsFromProject();
+        return;
+    }
+
+    transformStatusLabel_->setText(kind == vw::transform::TransformKind::None
+                                        ? "No transform applied (raw values)."
+                                        : "Transform applied.");
+    refreshTable();
+}
+
+void DataTabWidget::syncTransformControlsFromProject() {
+    switch (project_->dataTransform()) {
+        case vw::transform::TransformKind::None:
+            transformCombo_->setCurrentIndex(0);
+            logShiftSpin_->setValue(0.0);
+            break;
+        case vw::transform::TransformKind::Log:
+            transformCombo_->setCurrentIndex(1);
+            logShiftSpin_->setValue(project_->dataTransformLogShift());
+            break;
+        case vw::transform::TransformKind::NormalScore:
+            transformCombo_->setCurrentIndex(2);
+            logShiftSpin_->setValue(0.0);
+            break;
+    }
+}
+
+void DataTabWidget::updateTransformStatusLabel() {
+    transformStatusLabel_->setText(project_->dataTransform() == vw::transform::TransformKind::None
+                                        ? "No transform applied (raw values)."
+                                        : "Transform applied.");
 }
 
 void DataTabWidget::refreshFromProject() {
@@ -307,6 +426,16 @@ void DataTabWidget::refreshFromProject() {
     } else if (project_->declusterMethod() == Project::DeclusterMethod::Polygonal) {
         declusterMethodCombo_->setCurrentIndex(1);
     }
+
+    syncTransformControlsFromProject();
+    // syncTransformControlsFromProject() deliberately doesn't touch
+    // transformStatusLabel_ (see its declaration), so without this the
+    // label would keep showing a stale transform status from a previous
+    // project/session (or its blank constructor-default text on a first
+    // "Open Project..." with a transform already recorded), even though
+    // the combo and Project's dataTransform() now reflect the opened
+    // project's actual state.
+    updateTransformStatusLabel();
 
     refreshTable();
 }

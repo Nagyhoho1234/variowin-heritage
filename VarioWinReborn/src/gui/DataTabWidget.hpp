@@ -24,6 +24,7 @@ public slots:
     void openFile(const QString& path);
     void confirmLoad();
     void runDeclustering();
+    void runTransform();
 
     // Repopulates the column pickers, table, and decluster controls from
     // Project's current state -- used after a project is loaded via
@@ -38,6 +39,31 @@ private slots:
 
 private:
     void refreshTable();
+
+    // Resyncs transformCombo_/logShiftSpin_ from project_->dataTransform()
+    // (and, for Log, dataTransformLogShift()). Project's dataTransform_ can
+    // change (or fail to change) as a side effect of several operations
+    // besides a successful runTransform() -- a failed transform attempt,
+    // re-declustering's invalidation cascade, and loading a new dataset all
+    // leave these controls stale unless this is called afterward.
+    //
+    // Deliberately does NOT touch transformStatusLabel_: runTransform()'s
+    // failure branch calls this to resync the combo/shift but needs its own
+    // error message left alone in the label. Callers that need the label
+    // updated (e.g. because they reset the transform to None as a side
+    // effect and the label would otherwise show a stale message) must set
+    // it themselves after calling this.
+    void syncTransformControlsFromProject();
+
+    // Sets transformStatusLabel_ to reflect project_->dataTransform()'s
+    // current value ("No transform applied (raw values)." for None,
+    // "Transform applied." otherwise). Used by callers that resync via
+    // syncTransformControlsFromProject() and also need the label brought
+    // back in line with Project's actual state -- i.e. everywhere except
+    // runTransform(), which reports the outcome of the apply attempt just
+    // made (success or a specific failure reason) rather than just
+    // Project's current state.
+    void updateTransformStatusLabel();
 
     Project* project_;
     QString pendingFilePath_;
@@ -58,4 +84,9 @@ private:
     QSpinBox* numOffsetsSpin_;
     QPushButton* declusterButton_;
     QLabel* declusterStatsLabel_;
+
+    QComboBox* transformCombo_;
+    QDoubleSpinBox* logShiftSpin_;
+    QPushButton* applyTransformButton_;
+    QLabel* transformStatusLabel_;
 };

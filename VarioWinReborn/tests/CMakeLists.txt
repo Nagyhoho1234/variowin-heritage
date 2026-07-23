@@ -253,3 +253,11 @@ add_test(NAME GdalRasterIOTest COMMAND test_gdal_raster_io)
 if(WIN32)
     set_tests_properties(GdalRasterIOTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
 endif()
+
+add_executable(test_data_transform test_data_transform.cpp)
+target_link_libraries(test_data_transform PRIVATE vw_transform Qt6::Test)
+add_test(NAME DataTransformTest COMMAND test_data_transform)
+
+if(WIN32)
+    set_tests_properties(DataTransformTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
+endif()
