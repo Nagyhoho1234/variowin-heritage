@@ -40,6 +40,15 @@ private slots:
 private:
     void refreshTable();
 
+    // Resyncs transformCombo_/logShiftSpin_/transformStatusLabel_ from
+    // project_->dataTransform() (and, for Log, dataTransformLogShift()).
+    // Project's dataTransform_ can change (or fail to change) as a side
+    // effect of several operations besides a successful runTransform() --
+    // a failed transform attempt, re-declustering's invalidation cascade,
+    // and loading a new dataset all leave these controls stale unless this
+    // is called afterward.
+    void syncTransformControlsFromProject();
+
     Project* project_;
     QString pendingFilePath_;
 
