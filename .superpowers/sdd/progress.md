@@ -176,3 +176,8 @@ attribute list causing silent wrong-value-column selection) -> geotransform math
 symbolically verified as an exact round-trip identity, no drift
 Execution mode: sequential (3 tasks), verified on BOTH Windows and Linux per task
 - Task 1: complete (commit 7463912, GDAL wired). 24/24 passing on both Windows and Linux.
+- Task 2: complete (commit 574f150, readVectorPoints for CSV/SHP/GeoPackage). Implementer found
+  a real, verified deviation: GDAL 3.12's CSV driver needs explicit X_POSSIBLE_NAMES/
+  Y_POSSIBLE_NAMES open options (confirmed via GDAL_DMD_OPENOPTIONLIST introspection, not
+  guessed) -- plan's claim of automatic default detection was outdated for this GDAL version.
+  25/25 passing on both platforms.
