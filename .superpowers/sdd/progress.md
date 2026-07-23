@@ -710,3 +710,42 @@ Execution mode: strictly sequential (2 tasks: Task1 LM core blocks Task2 GUI wir
 ## can now auto-fit a genuine anisotropy ellipse instead of hand-tuning minor range/angle, with
 ## an isotropic-only override for when they don't want that. Follow-up debt logged above, not
 ## blocking.
+
+## Process note (2026-07-23): user asked to implement the remaining original ideation items
+## (GDAL field-picker UI, polygonal declustering's non-rectangular-hull test gap, Power-model
+## false-convergence-reporting gap). All three run in their own worktrees
+## (feature/gdal-field-picker, feature/polygonal-decluster-test-gap, feature/convergence-fix)
+## concurrently, continuing the established parallel-implementation pattern.
+
+# Plan 17: Polygonal Declustering Non-Rectangular-Hull Test Gap — Progress Ledger
+
+Plan: docs/superpowers/plans/2026-07-23-variowin-reborn-polygonal-decluster-test-gap.md
+Design: docs/superpowers/specs/2026-07-23-variowin-reborn-polygonal-decluster-test-gap-design.md
+Worktree: C:\claude-variowin-declustertest-wt (branch feature/polygonal-decluster-test-gap,
+created at 77b97a6)
+Design investigation confirmed declusterPolygon's GEOS-based algorithm is shape-agnostic -- no
+production bug, pure test-coverage gap. Existing non-rectangular tests only checked qualitative
+invariants (sum/positivity), never exact per-point ground truth.
+Execution mode: single task
+- Task 1: complete (commit 30a08dc, new test cases in test_polygon_declustering.cpp -- 3-4-5
+  right triangle with exact unequal hand-derived weights 1.5/0.75/0.75, equilateral triangle
+  with exact equal weights 1.0 each, invariant-based checks for a pentagon and a concave
+  L-shaped 6-point cloud). Implementer independently re-derived every hand-derived value before
+  trusting it (design values were computed without executing code) -- confirmed no discrepancy.
+  Review: Spec compliant (verbatim application of the brief), Task quality PASS. Reviewer
+  independently re-derived the SAME geometric ground truth a THIRD time, deliberately using a
+  different method than the brief/implementer (half-plane/linear-inequality algebra instead of
+  the circumcenter-bisector approach) as a genuine cross-check, and got exact agreement on every
+  value including the L-shape's interior-point margins down to the digit. Pushed back
+  constructively on the invariant-only tests' framing: proved the "sum≈n" check is a
+  near-tautology of the normalization formula itself (holds for ANY positive area values,
+  wouldn't catch a mismatched-cell/index bug that collapsed everyone to an equal share) --
+  correctly noted this doesn't undermine the plan's value since the flagship right-triangle
+  test's intentionally UNEQUAL expected weights already closes that exact gap, but flagged so
+  the pentagon/L-shape tests aren't later cited as strong standalone correctness evidence.
+  Reviewer explicitly judged a separate final whole-branch review unwarranted given the small,
+  test-only, no-production-surface scope and the thoroughness of this single pass -- proceeding
+  straight to merge. Independently rebuilt and reran ctest on both platforms from scratch: 29/29.
+
+## Plan 17 status: COMPLETE. Polygonal declustering's non-rectangular-hull test gap is closed
+## with genuine, independently-triple-checked ground truth, not just qualitative smoke tests.
