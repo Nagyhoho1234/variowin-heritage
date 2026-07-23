@@ -408,3 +408,17 @@ Execution mode: strictly sequential (3 tasks: Task1 OK solver blocks Task2 LOOCV
   brief test-design gap); a negative variableIndex would surface as an undocumented
   std::out_of_range instead of the documented exception pair (latent API-misuse edge case, not
   exercised by any brief-mandated test).
+- Task 2: complete (commit 10e3308, leaveOneOutCrossValidate -- per-point OK on all-other-points,
+  CrossValidationPointResult/CrossValidationSummary/CrossValidationResult, new
+  CrossValidationTest ctest target). Review: Spec byte-for-byte compliant, Task quality approved,
+  no Critical/Important issues. Reviewer independently verified self-exclusion is index-based
+  (j != target, correct even when a DIFFERENT point shares the target's coordinates), confirmed
+  the catch type matches Task 1's documented std::runtime_error exactly, confirmed singular-point
+  exclusion correctly divides all summary stats by successCount not the original point count, and
+  confirmed the standardizedError divide-by-zero guard correctly handles Task 1's exact-duplicate
+  zero-variance edge case. Independently rebuilt and reran ctest on both platforms: 28/28 (27
+  pre-existing + new CrossValidationTest). 2 Minor notes carried forward: TDD red-checkpoint was
+  skipped (code authored directly from the pre-vetted brief, disclosed honestly in the report,
+  not a functional defect); standardizedError silently resets to 0.0 in the zero-variance/
+  nonzero-error edge case rather than flagging undefined, which Task 3's GUI should caveat if it
+  renders a per-point standardized-error view.
