@@ -710,3 +710,35 @@ Execution mode: strictly sequential (2 tasks: Task1 LM core blocks Task2 GUI wir
 ## can now auto-fit a genuine anisotropy ellipse instead of hand-tuning minor range/angle, with
 ## an isotropic-only override for when they don't want that. Follow-up debt logged above, not
 ## blocking.
+
+## Process note (2026-07-23): user asked to implement the remaining original ideation items
+## (GDAL field-picker UI, polygonal declustering's non-rectangular-hull test gap, Power-model
+## false-convergence-reporting gap). All three run in their own worktrees
+## (feature/gdal-field-picker, feature/polygonal-decluster-test-gap, feature/convergence-fix)
+## concurrently, continuing the established parallel-implementation pattern.
+
+# Plan 16: GDAL Vector Field-Picker — Progress Ledger
+
+Plan: docs/superpowers/plans/2026-07-23-variowin-reborn-gdal-field-picker.md
+Design: docs/superpowers/specs/2026-07-23-variowin-reborn-gdal-field-picker-design.md
+Worktree: C:\claude-variowin-fieldpicker-wt (branch feature/gdal-field-picker, created at 77b97a6)
+Closes a real bug found while designing: Project::loadVectorFile unconditionally took the FIRST
+attribute field as the value column, no user choice, even with multiple numeric fields available
+(confirmed by reading the actual code, not assumed from the ledger's old framing).
+Execution mode: strictly sequential (2 tasks: Task1 Project core blocks Task2 GUI picker)
+- Task 1: complete (commit 6f0bcfc, loadVectorFile signature change + peekVectorFieldNames +
+  .vwproj persistence by field NAME). Implementer found a SECOND real call site the brief missed
+  (DataTabWidget.cpp, actually Task 2's file) that would fail to compile under the new signature
+  -- fixed mechanically using the brief's own analogous pattern, no picker UI added, scope kept
+  minimal. Review: Spec compliant with this justified deviation, Task quality approved, no
+  Critical/Important issues. Reviewer independently confirmed the second call site genuinely
+  wouldn't compile without the fix, confirmed the fix doesn't creep into Task 2's scope and
+  leaves a clean extension point, confirmed peekVectorFieldNames shares readVectorPoints/
+  fieldNames with loadVectorFile (single source of truth, no drift risk), confirmed missing-
+  field-on-reload fails gracefully via the same code path as the already-tested unknown-field
+  case, and confirmed the single-numeric-field case still works with zero ceremony via the
+  default QString() parameter. A few Minor items noted, all inherited from the brief's own
+  prescribed pattern (peekVectorFieldNames does a full point-feature read not a lightweight
+  metadata peek, matching the pre-existing peekGeoEasVariableNames precedent; no dedicated test
+  for the DataTabWidget.cpp call-site fix itself, though DataTabWidgetTest still passes).
+  Independently rebuilt and reran ctest on both platforms: 29/29.
