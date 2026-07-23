@@ -543,3 +543,37 @@ Execution mode: strictly sequential (2 tasks: Task1 LM core blocks Task2 GUI wir
 
 ## Plan 15 status: task loop COMPLETE (2/2 tasks reviewed clean). Proceeding to final
 ## whole-branch review before reporting done.
+
+## Final review (Opus): Approve with warnings, ready to merge. Independently re-derived the
+## major/minor-swap degeneracy from scratch (proved the normalized-distance hr is EXACTLY
+## invariant under the swap for every structure type -- Spherical/Exponential/Gaussian all
+## consume h/rangeMajor, and confirmed canonicalization is a pure output relabeling with zero
+## effect on the LM trajectory since buildModelAniso never mutates theta itself). Investigated
+## the manual-entry-path concern raised in Task 1's review and confirmed it's a non-issue:
+## evaluateStructureAnisotropic only requires rangeMinor>0, not rangeMajor>=rangeMinor, so a
+## user manually typing rangeMinor>rangeMajor still evaluates correctly, just with swapped
+## labels -- the invariant is documented as an auto-fit output guarantee, not a NestedStructure
+## hard constraint, so nothing leaks. Confirmed the public doc-comment fix is present and
+## accurate. Took the worst-case-performance Suggestion seriously: measured (not estimated) the
+## actual GUI-reachable pathological config (numLags is hard-capped at 100 in the Variogram tab,
+## but directions/structures are uncapped) at 36 directions x 100 lags x 5 structures with a
+## wrong seed -- 2.2s in Release, 8.1s in Debug, hitting the full 200-iteration cap without
+## converging. Bounded (unlike LOOCV's unbounded O(N^4)), but judged a silent multi-second
+## GUI-thread freeze an avoidable inconsistency with the sibling runCrossValidation function in
+## the SAME FILE, which already has this exact mitigation from Plan 13's final review -- fixed
+## directly (commit c5654db) by mirroring that pattern: wait cursor + synchronously-painted
+## status, restored on all four heavy-path returns. Rebuilt and reran 28/28 on both platforms
+## after the fix. Remaining findings re-triaged as follow-up debt, not blocking: runAutoFit()'s
+## ~135-line aniso/iso branch duplication (brief-mandated, real refactor candidate but risks
+## regressions in working tested code if rushed); no GUI-level test for the aniso exception
+## branch (low value -- the throw paths are already directly unit-tested at the core level and
+## the GUI catch wrapper is byte-identical to the already-exercised isotropic one); a stale
+## pre-Plan-11 doc comment on NestedStructure::angleDeg still claiming isotropic-only evaluate()
+## (predates this plan); Power structures displaying their exponent in the "Minor Range" column
+## in the anisotropic write-back (cosmetic, consistent with Plan 11's existing convention).
+
+## Plan 15 status: COMPLETE. 15 plans delivered this session total. Multi-direction anisotropic
+## auto-fit closes the gap flagged when Plan 11 shipped -- a user with 3+ configured directions
+## can now auto-fit a genuine anisotropy ellipse instead of hand-tuning minor range/angle, with
+## an isotropic-only override for when they don't want that. Follow-up debt logged above, not
+## blocking.
