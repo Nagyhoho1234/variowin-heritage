@@ -24,6 +24,7 @@ public slots:
     void openFile(const QString& path);
     void confirmLoad();
     void runDeclustering();
+    void runTransform();
 
     // Repopulates the column pickers, table, and decluster controls from
     // Project's current state -- used after a project is loaded via
@@ -58,4 +59,9 @@ private:
     QSpinBox* numOffsetsSpin_;
     QPushButton* declusterButton_;
     QLabel* declusterStatsLabel_;
+
+    QComboBox* transformCombo_;
+    QDoubleSpinBox* logShiftSpin_;
+    QPushButton* applyTransformButton_;
+    QLabel* transformStatusLabel_;
 };

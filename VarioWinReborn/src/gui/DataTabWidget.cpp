@@ -15,6 +15,8 @@
 #include <QVBoxLayout>
 #include <numeric>
 
+#include "vw/transform/data_transform.hpp"
+
 namespace {
 
 class DatasetTableModel : public QAbstractTableModel {
@@ -111,6 +113,24 @@ DataTabWidget::DataTabWidget(Project* project, QWidget* parent)
     declusterStatsLabel_ = new QLabel(this);
     declusterStatsLabel_->setObjectName("declusterStatsLabel");
 
+    transformCombo_ = new QComboBox(this);
+    transformCombo_->setObjectName("transformCombo");
+    transformCombo_->addItems({"None", "Log", "Normal Score"});
+
+    logShiftSpin_ = new QDoubleSpinBox(this);
+    logShiftSpin_->setObjectName("logShiftSpin");
+    logShiftSpin_->setRange(-1e9, 1e9);
+    logShiftSpin_->setDecimals(6);
+    logShiftSpin_->setValue(0.0);
+    logShiftSpin_->setEnabled(false);
+    logShiftSpin_->setToolTip(
+        "Added to every value before taking the log (ln(value + shift)). Increase this if any "
+        "value is zero or negative.");
+
+    applyTransformButton_ = new QPushButton("Apply Transform", this);
+    transformStatusLabel_ = new QLabel(this);
+    transformStatusLabel_->setObjectName("transformStatusLabel");
+
     auto* columnForm = new QFormLayout;
     columnForm->addRow("X column:", xColumnCombo_);
     columnForm->addRow("Y column:", yColumnCombo_);
@@ -129,6 +149,16 @@ DataTabWidget::DataTabWidget(Project* project, QWidget* parent)
     declusterLayout->addWidget(declusterButton_);
     declusterLayout->addWidget(declusterStatsLabel_);
 
+    auto* transformForm = new QFormLayout;
+    transformForm->addRow("Transform:", transformCombo_);
+    transformForm->addRow("Log shift:", logShiftSpin_);
+
+    auto* transformGroup = new QGroupBox("Transform", this);
+    auto* transformLayout = new QVBoxLayout(transformGroup);
+    transformLayout->addLayout(transformForm);
+    transformLayout->addWidget(applyTransformButton_);
+    transformLayout->addWidget(transformStatusLabel_);
+
     auto* layout = new QVBoxLayout(this);
     layout->addWidget(browseButton_);
     layout->addWidget(loadVectorButton_);
@@ -137,6 +167,7 @@ DataTabWidget::DataTabWidget(Project* project, QWidget* parent)
     layout->addWidget(confirmButton_);
     layout->addWidget(tableView_);
     layout->addWidget(declusterGroup);
+    layout->addWidget(transformGroup);
 
     connect(browseButton_, &QPushButton::clicked, this, &DataTabWidget::browseForFile);
     connect(loadVectorButton_, &QPushButton::clicked, this,
@@ -151,6 +182,9 @@ DataTabWidget::DataTabWidget(Project* project, QWidget* parent)
                 maxCellSizeSpin_->setEnabled(isCell);
                 numOffsetsSpin_->setEnabled(isCell);
             });
+    connect(applyTransformButton_, &QPushButton::clicked, this, &DataTabWidget::runTransform);
+    connect(transformCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+            [this](int index) { logShiftSpin_->setEnabled(index == 1); });
 }
 
 void DataTabWidget::browseForFile() {
@@ -263,6 +297,28 @@ void DataTabWidget::runDeclustering() {
     refreshTable();
 }
 
+void DataTabWidget::runTransform() {
+    vw::transform::TransformKind kind = vw::transform::TransformKind::None;
+    switch (transformCombo_->currentIndex()) {
+        case 0: kind = vw::transform::TransformKind::None; break;
+        case 1: kind = vw::transform::TransformKind::Log; break;
+        case 2: kind = vw::transform::TransformKind::NormalScore; break;
+        default: break;
+    }
+
+    QString error;
+    const bool ok = project_->applyTransform(kind, logShiftSpin_->value(), &error);
+    if (!ok) {
+        transformStatusLabel_->setText("Transform failed: " + error);
+        return;
+    }
+
+    transformStatusLabel_->setText(kind == vw::transform::TransformKind::None
+                                        ? "No transform applied (raw values)."
+                                        : "Transform applied.");
+    refreshTable();
+}
+
 void DataTabWidget::refreshFromProject() {
     if (!project_->hasDataset()) {
         return;
@@ -306,6 +362,15 @@ void DataTabWidget::refreshFromProject() {
         }
     } else if (project_->declusterMethod() == Project::DeclusterMethod::Polygonal) {
         declusterMethodCombo_->setCurrentIndex(1);
+    }
+
+    switch (project_->dataTransform()) {
+        case vw::transform::TransformKind::None: transformCombo_->setCurrentIndex(0); break;
+        case vw::transform::TransformKind::Log:
+            transformCombo_->setCurrentIndex(1);
+            logShiftSpin_->setValue(project_->dataTransformLogShift());
+            break;
+        case vw::transform::TransformKind::NormalScore: transformCombo_->setCurrentIndex(2); break;
     }
 
     refreshTable();
