@@ -184,3 +184,19 @@ Execution mode: sequential (3 tasks), verified on BOTH Windows and Linux per tas
 - Task 3: complete (commit c78b884, GeoTIFF I/O + GUI wiring for vector load and GeoTIFF
   export). Plan 9 (GDAL Modern I/O) fully complete. Clean-rebuild suite 26/26 passing on BOTH
   Windows and Linux.
+- Final review (Opus): Warning -- 1 HIGH (silent wrong/zero value selection for non-numeric
+  first fields on SHP/GeoPackage loads) + 2 MEDIUM (stale GeoEAS picker state after vector
+  load; GDAL resource cleanup not exception-safe against bad_alloc) findings, all fixed in
+  commit 60485ea. Fix agent found and corrected two additional real regressions during the fix
+  (CSV driver needs AUTODETECT_TYPE=YES for correct field typing; MSVC C++20 aggregate-init
+  rules required explicit constructors on the RAII guards). Independently re-verified: 26/26 on
+  both platforms from clean rebuilds.
+
+## Plan 9 status: COMPLETE. 9 plans delivered this session total.
+
+## "Do all" checklist status: auto-fit (Plan 8) DONE. GDAL I/O (Plan 9) DONE. Packaging (Windows
+## + Linux, GEOS bundled in both) -- NOT YET STARTED, the last remaining item.
+## Cross-variogram/cokriging auto-fit -- explicitly deferred (needs 2-variable dataset loading,
+## a real prerequisite not yet built), noted as a separate future plan, not part of "do all"'s
+## original 5-item list which was: auto-fit, experimental surface, packaging, polygonal
+## declustering, GDAL I/O -- all done except packaging.
