@@ -23,6 +23,12 @@ jobs:
           git clone https://github.com/microsoft/vcpkg.git ${{ github.workspace }}/vcpkg
           ${{ github.workspace }}/vcpkg/bootstrap-vcpkg.bat
 
+      - name: Cache vcpkg-installed packages
+        uses: actions/cache@v4
+        with:
+          path: build/vcpkg_installed
+          key: vcpkg-x64-windows-${{ hashFiles('VarioWinReborn/vcpkg.json') }}
+
       - name: Configure
         run: >
           cmake -S VarioWinReborn -B build
