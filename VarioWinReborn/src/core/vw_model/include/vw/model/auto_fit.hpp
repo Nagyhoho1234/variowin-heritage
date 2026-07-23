@@ -40,4 +40,68 @@ struct AutoFitResult {
 AutoFitResult autoFitUnivariate(const vw::DirectionalVariogram& experimental,
                                  const AutoFitParams& params);
 
+struct FitStructureSpecAniso {
+    vw::ModelType type;
+    double initialSill;
+    double initialRangeMajor;
+    double initialRangeMinor; // ignored (physically meaningless) for ModelType::Power
+    double initialAngleDeg;   // ignored (physically meaningless) for ModelType::Power
+};
+
+struct AutoFitAnisotropicParams {
+    double initialNugget = 0.0;
+    std::vector<FitStructureSpecAniso> structures;
+    // Only experimental lags with meanDistance <= maxLag are used; <= 0 means
+    // no limit (use every lag with pairCount > 0), same convention as
+    // AutoFitParams::maxLag.
+    double maxLag = 0.0;
+    int maxIterations = 200;
+};
+
+// Minimum number of distinct USABLE directions required to constrain a 2D
+// anisotropy ellipse (rangeMajor, rangeMinor, angleDeg -- 3 geometric degrees
+// of freedom per structure). A single direction constrains only a reduced
+// range along its own bearing (cannot separate ellipse size from ellipse
+// orientation); two directions are still generally underdetermined for a
+// free rotation angle. See the design doc's "minimum-directions requirement"
+// section for the full derivation.
+inline constexpr int kMinDirectionsForAnisotropicFit = 3;
+
+// Counts how many of `experimental`'s directions have at least one usable lag
+// bin (pairCount > 0, and within maxLag if maxLag > 0). "Usable" here matches
+// autoFitAnisotropic's own internal filtering exactly, so a caller (e.g. the
+// GUI) can decide whether autoFitAnisotropic is applicable
+// (>= kMinDirectionsForAnisotropicFit) before calling it, without needing to
+// catch-and-fall-back on its std::invalid_argument.
+int countUsableDirections(const vw::ExperimentalVariogram& experimental, double maxLag);
+
+// Fits nugget + each structure's (sill, rangeMajor, rangeMinor, angleDeg) via
+// Levenberg-Marquardt, jointly against EVERY usable direction in
+// `experimental` simultaneously (unlike autoFitUnivariate, which only ever
+// sees one direction) -- the only way to constrain a genuine 2D anisotropy
+// ellipse, since a single direction cannot separate ellipse size from ellipse
+// orientation. Each residual uses VariogramModel::evaluate(dx, dy) (the
+// anisotropy-aware overload from Plan 11) with (dx, dy) derived from that
+// lag's own direction angle and distance, weighted by pairCount exactly as
+// autoFitUnivariate weights its own single-direction residuals -- no
+// additional per-direction weighting is applied. ModelType::Power structures
+// have no physically-meaningful anisotropy (rangeMajor is reused as the
+// exponent) and are fit exactly as autoFitUnivariate fits them (sill +
+// bounded exponent only, no rangeMinor/angleDeg parameters), matching
+// VariogramModel::evaluate(dx,dy)'s own existing Power fallback to isotropic.
+//
+// Angle parameterization: internally optimizes (cos 2*angleDeg, sin
+// 2*angleDeg) as two unconstrained raw parameters (recovered via atan2/2,
+// wrapped into [0,180)), not angleDeg directly -- exploits angleDeg's exact
+// 180-degree periodicity under geometric anisotropy to get a smooth,
+// boundary-free unconstrained optimization variable. See the design doc's
+// "angle parameterization" section for the full justification.
+//
+// Throws std::invalid_argument if params.structures is empty, if fewer than
+// kMinDirectionsForAnisotropicFit usable directions exist in `experimental`,
+// or if fewer usable lags (summed across all directions) exist than free
+// parameters (1 + sum of 2-per-Power-structure or 5-per-other-structure).
+AutoFitResult autoFitAnisotropic(const vw::ExperimentalVariogram& experimental,
+                                  const AutoFitAnisotropicParams& params);
+
 } // namespace vw::model

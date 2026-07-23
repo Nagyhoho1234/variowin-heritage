@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <string>
 
 namespace vw::model {
 
@@ -130,6 +131,123 @@ std::vector<double> solveLinearSystem(std::vector<std::vector<double>> A,
     return x;
 }
 
+struct FitLagAniso {
+    double dx;
+    double dy;
+    double value;
+    double weight;
+};
+
+std::size_t numParamsForAniso(const std::vector<vw::ModelType>& types) {
+    std::size_t n = 1; // nugget
+    for (const auto type : types) {
+        n += (type == vw::ModelType::Power) ? 2 : 5;
+    }
+    return n;
+}
+
+// theta -> anisotropic VariogramModel. Layout per structure: Power gets
+// [sill_raw, exponent_raw] (2 slots, same square/logistic reparameterization
+// as buildModel above). Every other type gets [sill_raw, rangeMajor_raw,
+// rangeMinor_raw, angle_a, angle_b] (5 slots) -- angle_a/angle_b are
+// cos(2*angleDeg)/sin(2*angleDeg), unconstrained, recovered via atan2/2 (see
+// auto_fit.hpp's autoFitAnisotropic doc comment for why).
+vw::VariogramModel buildModelAniso(const std::vector<double>& theta,
+                                    const std::vector<vw::ModelType>& types) {
+    vw::VariogramModel model;
+    model.setNugget(theta[0] * theta[0]);
+
+    std::size_t idx = 1;
+    for (const auto type : types) {
+        vw::NestedStructure structure;
+        structure.type = type;
+        if (type == vw::ModelType::Power) {
+            structure.sill = theta[idx] * theta[idx];
+            const double exponent = 2.0 / (1.0 + std::exp(-theta[idx + 1]));
+            structure.rangeMajor = exponent;
+            structure.rangeMinor = exponent;
+            structure.angleDeg = 0.0;
+            idx += 2;
+        } else {
+            structure.sill = theta[idx] * theta[idx];
+            double rangeMajor = theta[idx + 1] * theta[idx + 1];
+            double rangeMinor = theta[idx + 2] * theta[idx + 2];
+            const double a = theta[idx + 3];
+            const double b = theta[idx + 4];
+            double angleRad = 0.5 * std::atan2(b, a);
+            double angleDeg = angleRad * 180.0 / 3.14159265358979323846;
+            if (angleDeg < 0.0) angleDeg += 180.0;
+            // Canonicalize so the returned rangeMajor is always the LARGER of
+            // the two raw range parameters. evaluateStructureAnisotropic's
+            // reducedH formula (vw::VariogramModel::evaluate(dx,dy), Plan 11)
+            // is EXACTLY invariant under the joint transform (rangeMajor,
+            // rangeMinor, angleDeg) -> (rangeMinor, rangeMajor, angleDeg+90
+            // mod 180): both tuples describe the identical physical ellipse
+            // and produce identical evaluate(dx,dy) output for every (dx,
+            // dy) (verified algebraically and numerically to double
+            // precision -- see task report). The raw LM parameters (theta[
+            // idx+1], theta[idx+2]) have no inherent preference for which
+            // one becomes "major", so depending on the seed and numerical
+            // trajectory the optimizer can converge into either of the two
+            // physically-identical labelings. Left uncanonicalized, this
+            // makes the returned NestedStructure's rangeMajor/rangeMinor/
+            // angleDeg non-deterministic relative to the conventional "major
+            // = longer axis" meaning of the field names (and of this
+            // function's own doc comment: "angleDeg is the direction of the
+            // structure's MAJOR axis") -- purely a relabeling with zero
+            // effect on fit quality, since evaluate(dx,dy) is identical
+            // either way.
+            if (rangeMinor > rangeMajor) {
+                std::swap(rangeMajor, rangeMinor);
+                angleDeg += 90.0;
+                if (angleDeg >= 180.0) angleDeg -= 180.0;
+            }
+            structure.rangeMajor = rangeMajor;
+            structure.rangeMinor = rangeMinor;
+            structure.angleDeg = angleDeg;
+            idx += 5;
+        }
+        model.addStructure(structure);
+    }
+    return model;
+}
+
+std::vector<double> computeResidualsAniso(const std::vector<double>& theta,
+                                           const std::vector<vw::ModelType>& types,
+                                           const std::vector<FitLagAniso>& lags) {
+    const auto model = buildModelAniso(theta, types);
+    std::vector<double> residuals(lags.size());
+    for (std::size_t i = 0; i < lags.size(); ++i) {
+        const double modelValue = model.evaluate(lags[i].dx, lags[i].dy);
+        residuals[i] = std::sqrt(lags[i].weight) * (modelValue - lags[i].value);
+    }
+    return residuals;
+}
+
+std::vector<std::vector<double>> computeJacobianAniso(const std::vector<double>& theta,
+                                                        const std::vector<vw::ModelType>& types,
+                                                        const std::vector<FitLagAniso>& lags) {
+    const std::size_t m = lags.size();
+    const std::size_t n = theta.size();
+    std::vector<std::vector<double>> J(m, std::vector<double>(n, 0.0));
+
+    for (std::size_t j = 0; j < n; ++j) {
+        const double h = std::max(1e-6, 1e-6 * std::abs(theta[j]));
+        std::vector<double> thetaPlus = theta;
+        std::vector<double> thetaMinus = theta;
+        thetaPlus[j] += h;
+        thetaMinus[j] -= h;
+
+        const auto rPlus = computeResidualsAniso(thetaPlus, types, lags);
+        const auto rMinus = computeResidualsAniso(thetaMinus, types, lags);
+
+        for (std::size_t i = 0; i < m; ++i) {
+            J[i][j] = (rPlus[i] - rMinus[i]) / (2.0 * h);
+        }
+    }
+    return J;
+}
+
 } // namespace
 
 AutoFitResult autoFitUnivariate(const vw::DirectionalVariogram& experimental,
@@ -240,6 +358,151 @@ AutoFitResult autoFitUnivariate(const vw::DirectionalVariogram& experimental,
 
     AutoFitResult result;
     result.model = buildModel(theta, types);
+    result.finalCost = cost;
+    result.iterations = iter;
+    result.converged = converged;
+    return result;
+}
+
+int countUsableDirections(const vw::ExperimentalVariogram& experimental, double maxLag) {
+    int count = 0;
+    for (const auto& direction : experimental.directions()) {
+        bool usable = false;
+        for (const auto& bin : direction.lags) {
+            if (bin.pairCount == 0) continue;
+            if (maxLag > 0.0 && bin.meanDistance > maxLag) continue;
+            usable = true;
+            break;
+        }
+        if (usable) ++count;
+    }
+    return count;
+}
+
+AutoFitResult autoFitAnisotropic(const vw::ExperimentalVariogram& experimental,
+                                  const AutoFitAnisotropicParams& params) {
+    if (params.structures.empty()) {
+        throw std::invalid_argument("autoFitAnisotropic: at least one structure is required");
+    }
+
+    const int usableDirections = countUsableDirections(experimental, params.maxLag);
+    if (usableDirections < kMinDirectionsForAnisotropicFit) {
+        throw std::invalid_argument(
+            "autoFitAnisotropic: at least " + std::to_string(kMinDirectionsForAnisotropicFit) +
+            " directions with usable lags are required to constrain a 2D anisotropy ellipse "
+            "(found " + std::to_string(usableDirections) + ")");
+    }
+
+    std::vector<FitLagAniso> lags;
+    for (const auto& direction : experimental.directions()) {
+        const double dirRad = direction.directionDeg * 3.14159265358979323846 / 180.0;
+        const double cosDir = std::cos(dirRad);
+        const double sinDir = std::sin(dirRad);
+        for (const auto& bin : direction.lags) {
+            if (bin.pairCount == 0) continue;
+            if (params.maxLag > 0.0 && bin.meanDistance > params.maxLag) continue;
+            lags.push_back({bin.meanDistance * cosDir, bin.meanDistance * sinDir,
+                             bin.variogramValue, static_cast<double>(bin.pairCount)});
+        }
+    }
+
+    std::vector<vw::ModelType> types;
+    for (const auto& spec : params.structures) types.push_back(spec.type);
+    const std::size_t numParams = numParamsForAniso(types);
+
+    if (lags.size() < numParams) {
+        throw std::invalid_argument(
+            "autoFitAnisotropic: not enough usable experimental lags (across all directions) "
+            "for the requested number of parameters");
+    }
+
+    std::vector<double> theta(numParams);
+    theta[0] = std::sqrt(std::max(1e-6, params.initialNugget));
+    std::size_t idx = 1;
+    for (const auto& spec : params.structures) {
+        theta[idx] = std::sqrt(std::max(1e-6, spec.initialSill));
+        if (spec.type == vw::ModelType::Power) {
+            const double e0 = std::clamp(spec.initialRangeMajor, 0.01, 1.99);
+            theta[idx + 1] = std::log(e0 / (2.0 - e0));
+            idx += 2;
+        } else {
+            theta[idx + 1] = std::sqrt(std::max(1e-6, spec.initialRangeMajor));
+            theta[idx + 2] = std::sqrt(std::max(1e-6, spec.initialRangeMinor));
+            const double angleRad0 = spec.initialAngleDeg * 3.14159265358979323846 / 180.0;
+            theta[idx + 3] = std::cos(2.0 * angleRad0);
+            theta[idx + 4] = std::sin(2.0 * angleRad0);
+            idx += 5;
+        }
+    }
+
+    auto residuals = computeResidualsAniso(theta, types, lags);
+    double cost = costFromResiduals(residuals);
+
+    double lambda = 1e-3;
+    const double nu = 2.0;
+    bool converged = false;
+    int iter = 0;
+
+    for (; iter < params.maxIterations; ++iter) {
+        auto J = computeJacobianAniso(theta, types, lags);
+
+        const std::size_t n = numParams;
+        std::vector<std::vector<double>> JtJ(n, std::vector<double>(n, 0.0));
+        std::vector<double> Jtr(n, 0.0);
+        for (std::size_t i = 0; i < lags.size(); ++i) {
+            for (std::size_t a = 0; a < n; ++a) {
+                Jtr[a] += J[i][a] * residuals[i];
+                for (std::size_t b = 0; b < n; ++b) {
+                    JtJ[a][b] += J[i][a] * J[i][b];
+                }
+            }
+        }
+
+        bool stepAccepted = false;
+        for (int attempt = 0; attempt < 30 && !stepAccepted; ++attempt) {
+            std::vector<std::vector<double>> A = JtJ;
+            for (std::size_t d = 0; d < n; ++d) {
+                A[d][d] += lambda * std::max(JtJ[d][d], 1e-12);
+            }
+            std::vector<double> negJtr(n);
+            for (std::size_t a = 0; a < n; ++a) negJtr[a] = -Jtr[a];
+
+            std::vector<double> delta;
+            try {
+                delta = solveLinearSystem(A, negJtr);
+            } catch (const std::runtime_error&) {
+                lambda *= nu;
+                continue;
+            }
+
+            std::vector<double> newTheta(n);
+            for (std::size_t a = 0; a < n; ++a) newTheta[a] = theta[a] + delta[a];
+
+            auto newResiduals = computeResidualsAniso(newTheta, types, lags);
+            const double newCost = costFromResiduals(newResiduals);
+
+            if (newCost < cost) {
+                theta = newTheta;
+                residuals = newResiduals;
+                const double improvement = cost - newCost;
+                cost = newCost;
+                lambda = std::max(lambda / nu, 1e-12);
+                stepAccepted = true;
+                if (improvement < 1e-12 * (cost + 1e-12)) {
+                    converged = true;
+                }
+            } else {
+                lambda *= nu;
+            }
+        }
+
+        if (!stepAccepted || converged) {
+            break;
+        }
+    }
+
+    AutoFitResult result;
+    result.model = buildModelAniso(theta, types);
     result.finalCost = cost;
     result.iterations = iter;
     result.converged = converged;
