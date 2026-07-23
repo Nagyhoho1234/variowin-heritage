@@ -1,5 +1,6 @@
 // VarioWinReborn/tests/test_model_tab_widget.cpp
 #include <QtTest>
+#include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QTableWidget>
 #include <QTemporaryDir>
@@ -223,6 +224,23 @@ private slots:
         auto* chart = widget.findChild<LineChartWidget*>("modelChart");
         QCOMPARE(chart->series().size(), 2); // series[0]=Experimental, series[1]=Model
         QVERIFY(chart->series()[0].points.size() < 50);
+    }
+
+    void switchingToPowerBoundsTheRangeSpin() {
+        Project project;
+        ModelTabWidget widget(&project);
+        widget.addStructure();
+
+        auto* table = widget.findChild<QTableWidget*>("structureTable");
+        auto* typeCombo = qobject_cast<QComboBox*>(table->cellWidget(0, 0));
+        auto* rangeSpin = qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 2));
+
+        QCOMPARE(rangeSpin->value(), 100.0); // default, still a valid *range* for non-Power types
+
+        typeCombo->setCurrentIndex(3); // Power (see modelTypeForComboIndex: 0=Spherical..3=Power)
+
+        QVERIFY(rangeSpin->maximum() <= 2.0);
+        QVERIFY(rangeSpin->value() <= 1.999); // the out-of-range default must have been clamped
     }
 };
 

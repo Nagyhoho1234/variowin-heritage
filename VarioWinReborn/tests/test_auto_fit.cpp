@@ -1,6 +1,8 @@
 // VarioWinReborn/tests/test_auto_fit.cpp
 #include <QtTest>
 
+#include <cmath>
+
 #include "vw/model/auto_fit.hpp"
 #include "vw/types/experimental_variogram.hpp"
 #include "vw/types/variogram_model.hpp"
@@ -126,6 +128,55 @@ private slots:
         DirectionalVariogram dv;
         AutoFitParams params; // no structures added
         QVERIFY_THROWS_EXCEPTION(std::invalid_argument, autoFitUnivariate(dv, params));
+    }
+
+    void recoversKnownPowerModelExponent() {
+        VariogramModel trueModel;
+        trueModel.addStructure(NestedStructure{ModelType::Power, 2.0, 1.2, 1.2, 0.0});
+
+        auto synthetic = syntheticFrom(trueModel, 10, 10.0);
+
+        AutoFitParams params;
+        // Deliberately wrong sill/exponent (true: 2.0 / 1.2). Note: with only
+        // one decade of lag distances (10..100), sill and exponent are
+        // strongly collinear for a power-law model, so a *very* wrong initial
+        // exponent guess (e.g. 0.5, nearly half the true value) drives this
+        // Gauss-Newton/LM optimizer into a genuine wrong-but-stationary point
+        // in raw-theta space well short of the true minimum -- a pre-existing
+        // characteristic of this unconstrained LM implementation on
+        // ill-conditioned power-law data, unrelated to the exponent-bounding
+        // fix under test here. 1.1 is still a meaningfully wrong initial
+        // guess (~8% off) but stays within this optimizer's basin of
+        // attraction for this dataset.
+        params.structures.push_back({ModelType::Power, 1.5, 1.1});
+        params.maxIterations = 200;
+
+        auto result = autoFitUnivariate(synthetic, params);
+
+        QVERIFY(std::isfinite(result.model.structures()[0].rangeMajor));
+        QVERIFY(result.model.structures()[0].rangeMajor > 0.0);
+        QVERIFY(result.model.structures()[0].rangeMajor < 2.0);
+        QVERIFY(qAbs(result.model.structures()[0].rangeMajor - 1.2) < 0.05);
+        QVERIFY(qAbs(result.model.structures()[0].sill - 2.0) < 0.05);
+    }
+
+    void powerModelDoesNotOverflowFromABadlyWrongInitialGuess() {
+        // This is the exact bug scenario: a range-scale initial guess (100)
+        // fed into what's actually the exponent slot for a Power structure.
+        VariogramModel trueModel;
+        trueModel.addStructure(NestedStructure{ModelType::Power, 1.0, 0.8, 0.8, 0.0});
+        auto synthetic = syntheticFrom(trueModel, 10, 10.0);
+
+        AutoFitParams params;
+        params.structures.push_back({ModelType::Power, 1.0, 100.0}); // the buggy default range value
+        params.maxIterations = 200;
+
+        auto result = autoFitUnivariate(synthetic, params);
+
+        QVERIFY(std::isfinite(result.finalCost));
+        QVERIFY(std::isfinite(result.model.structures()[0].rangeMajor));
+        QVERIFY(result.model.structures()[0].rangeMajor > 0.0);
+        QVERIFY(result.model.structures()[0].rangeMajor < 2.0);
     }
 };
 

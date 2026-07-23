@@ -10,7 +10,13 @@ namespace vw::model {
 namespace {
 
 // theta -> VariogramModel via a square reparameterization (physical = raw^2)
-// so nugget/sill/range stay non-negative without a constrained optimizer.
+// so nugget/sill/range stay non-negative without a constrained optimizer --
+// EXCEPT a Power structure's "range" slot, which is actually its exponent
+// (valid only in (0,2), per NestedStructure's documented reuse of that field
+// for Power) and gets a bounded logistic transform instead: an unbounded
+// square would let the optimizer walk the exponent arbitrarily high (a
+// range-scale initial guess like 100 makes evaluate() compute h^100 and
+// overflow to infinity immediately -- exactly the bug this fixes).
 // theta layout: [nugget_raw, sill1_raw, range1_raw, sill2_raw, range2_raw, ...]
 vw::VariogramModel buildModel(const std::vector<double>& theta,
                                const std::vector<vw::ModelType>& types) {
@@ -18,7 +24,12 @@ vw::VariogramModel buildModel(const std::vector<double>& theta,
     model.setNugget(theta[0] * theta[0]);
     for (std::size_t s = 0; s < types.size(); ++s) {
         const double sill = theta[1 + 2 * s] * theta[1 + 2 * s];
-        const double range = theta[2 + 2 * s] * theta[2 + 2 * s];
+        double range;
+        if (types[s] == vw::ModelType::Power) {
+            range = 2.0 / (1.0 + std::exp(-theta[2 + 2 * s])); // raw in (-inf,inf) -> (0,2)
+        } else {
+            range = theta[2 + 2 * s] * theta[2 + 2 * s];
+        }
         vw::NestedStructure structure;
         structure.type = types[s];
         structure.sill = sill;
@@ -148,7 +159,17 @@ AutoFitResult autoFitUnivariate(const vw::DirectionalVariogram& experimental,
     for (std::size_t s = 0; s < params.structures.size(); ++s) {
         types.push_back(params.structures[s].type);
         theta[1 + 2 * s] = std::sqrt(std::max(1e-6, params.structures[s].initialSill));
-        theta[2 + 2 * s] = std::sqrt(std::max(1e-6, params.structures[s].initialRange));
+        if (params.structures[s].type == vw::ModelType::Power) {
+            // Inverse of the logistic transform above: given a desired
+            // initial exponent e0 in (0,2), raw0 = ln(e0/(2-e0)). Clamp e0
+            // away from the open interval's boundary first so a caller's
+            // out-of-range guess (like the buggy 100.0 default this fix is
+            // for) can't produce a log(0) or negative-argument NaN.
+            const double e0 = std::clamp(params.structures[s].initialRange, 0.01, 1.99);
+            theta[2 + 2 * s] = std::log(e0 / (2.0 - e0));
+        } else {
+            theta[2 + 2 * s] = std::sqrt(std::max(1e-6, params.structures[s].initialRange));
+        }
     }
 
     auto residuals = computeResiduals(theta, types, lags);

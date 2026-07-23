@@ -120,6 +120,17 @@ void ModelTabWidget::addStructure() {
 
     connect(typeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
             &ModelTabWidget::rebuildModel);
+    connect(typeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+            [rangeSpin](int index) {
+                if (modelTypeForComboIndex(index) == vw::ModelType::Power) {
+                    rangeSpin->setRange(0.001, 1.999);
+                    if (rangeSpin->value() > 1.999) {
+                        rangeSpin->setValue(1.0);
+                    }
+                } else {
+                    rangeSpin->setRange(0.0001, 1e9);
+                }
+            });
     connect(sillSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
             &ModelTabWidget::rebuildModel);
     connect(rangeSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
