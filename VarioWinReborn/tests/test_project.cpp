@@ -82,6 +82,55 @@ private slots:
         QCOMPARE(reloaded.geoEasZColumn(), 3);
     }
 
+    // Regression test for the reviewer finding on Task 2 of the 3D Core plan:
+    // saveToFile() now always writes a "z" key into geoEasColumns (the
+    // chosen Z column, or -1 if none), so every save/reload test in this
+    // file exercises loadFromFile()'s cols.value("z").toInt(-1) read with
+    // the key actually PRESENT. That default-applying read exists
+    // specifically to load .vwproj files saved by an OLDER version of this
+    // app, before "z" was ever written -- a case none of those tests can
+    // reach because they all go through saveToFile(). Hand-build a
+    // .vwproj-shaped JSON whose geoEasColumns has x/y/value but genuinely NO
+    // "z" key (not "z": -1, not "z": null -- the key itself absent) to
+    // simulate a real pre-3D-plan file and prove the default path loads it
+    // as a 2D dataset.
+    void loadFromFileDefaultsToNoZColumnWhenZKeyIsAbsent() {
+        QJsonObject root;
+        root["formatVersion"] = 1;
+
+        QJsonObject cols;
+        // GOSSAN.DAT columns: easting(1), northing(2), gold(5) -- matches
+        // the x/y/value columns used elsewhere in this file. "z" deliberately
+        // omitted.
+        cols["x"] = 1;
+        cols["y"] = 2;
+        cols["value"] = 5;
+
+        QJsonObject datasetObj;
+        datasetObj["sourcePath"] = QString("fixtures/GOSSAN.DAT");
+        datasetObj["loader"] = "geoeas";
+        datasetObj["geoEasColumns"] = cols;
+        root["dataset"] = datasetObj;
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString projectPath = dir.filePath("pre_3d.vwproj");
+        QFile file(projectPath);
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Text));
+        file.write(QJsonDocument(root).toJson());
+        file.close();
+
+        Project project;
+        QString error;
+        const bool ok = project.loadFromFile(projectPath, &error);
+
+        QVERIFY(ok);
+        QVERIFY(error.isEmpty());
+        QVERIFY(project.hasDataset());
+        QVERIFY(!project.dataset()->is3D());
+        QCOMPARE(project.geoEasZColumn(), -1);
+    }
+
     void declusterRequiresDatasetFirst() {
         Project project;
         vw::geometry::CellDeclusterParams params;
