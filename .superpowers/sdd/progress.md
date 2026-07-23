@@ -518,3 +518,28 @@ Execution mode: strictly sequential (2 tasks: Task1 LM core blocks Task2 GUI wir
   doc comment Task 2 will read -- to be folded into Task 2's dispatch as a one-line doc addition
   rather than a separate fix round-trip. Independently rebuilt and reran ctest on both platforms:
   28/28, confirmed no new CMake target added (matching the brief).
+- Task 2: complete (commit 090ef17, isotropicOnlyCheckBox_ toggle + runAutoFit() dispatch logic
+  in ModelTabWidget -- anisotropic path only when >=3 usable directions AND checkbox unchecked,
+  checked always forces isotropic regardless of direction count, with an explicit forced-isotropy
+  declaration overwriting stale minor-range/angle rather than leaving them from a prior fit). Also
+  folded in the Task-1-flagged one-line auto_fit.hpp doc addition for the rangeMajor>=rangeMinor
+  invariant. Review: Spec byte-for-byte compliant with the amended (toggle-including) brief.
+  Reviewer independently confirmed the toggle's boolean gate is correctly ordered (not inverted,
+  not off-by-one on the 3-direction threshold), confirmed the forced-isotropy branch genuinely
+  overwrites stale anisotropic spin values (tested via QCOMPARE exact-equality after deliberately
+  pre-seeding stale 50.0/10.0 minor-range/angle values before the checked-box fit), and gave an
+  independent judgment on the no-busy-cursor decision (reviewed the LM loop's actual iteration
+  bound and per-iteration cost, measured 0.39-0.49s for realistic GUI configurations, but flagged
+  that a pathological many-direction/many-lag/many-structure configuration could plausibly reach
+  multi-second territory -- not the O(N^4) LOOCV blew past, but not rigorously bounded either;
+  carried forward as a Suggestion for final-review triage, not a blocker since Task 1's algorithm
+  choice not Task 2's GUI wiring). Task quality: Warning (mergeable, no Critical/blocking issues).
+  2 Warnings carried forward: runAutoFit() is now ~135 lines with substantial duplication between
+  its anisotropic/isotropic branches (brief-mandated verbatim code, not the implementer's
+  choice -- a shared read/write-structure-row helper would be a good follow-up refactor); no
+  dedicated test for the new anisotropic path's exception branch (too-few-usable-lags case) even
+  though the equivalent isotropic branch is implicitly covered by pre-existing tests. Independently
+  rebuilt and reran ctest on both platforms: 28/28, confirmed no new CMake target.
+
+## Plan 15 status: task loop COMPLETE (2/2 tasks reviewed clean). Proceeding to final
+## whole-branch review before reporting done.
