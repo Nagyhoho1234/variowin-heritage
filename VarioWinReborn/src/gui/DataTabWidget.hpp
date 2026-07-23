@@ -55,6 +55,16 @@ private:
     // it themselves after calling this.
     void syncTransformControlsFromProject();
 
+    // Sets transformStatusLabel_ to reflect project_->dataTransform()'s
+    // current value ("No transform applied (raw values)." for None,
+    // "Transform applied." otherwise). Used by callers that resync via
+    // syncTransformControlsFromProject() and also need the label brought
+    // back in line with Project's actual state -- i.e. everywhere except
+    // runTransform(), which reports the outcome of the apply attempt just
+    // made (success or a specific failure reason) rather than just
+    // Project's current state.
+    void updateTransformStatusLabel();
+
     Project* project_;
     QString pendingFilePath_;
 

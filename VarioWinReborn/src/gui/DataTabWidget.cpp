@@ -237,7 +237,7 @@ void DataTabWidget::confirmLoad() {
     // label would keep showing a stale "Transform applied." from before
     // this load, even though the combo and Project's dataTransform() now
     // both say "None".
-    transformStatusLabel_->setText("No transform applied (raw values).");
+    updateTransformStatusLabel();
 }
 
 void DataTabWidget::browseAndLoadVectorFile() {
@@ -279,7 +279,7 @@ void DataTabWidget::browseAndLoadVectorFile() {
     // label would keep showing a stale "Transform applied." from before
     // this load, even though the combo and Project's dataTransform() now
     // both say "None".
-    transformStatusLabel_->setText("No transform applied (raw values).");
+    updateTransformStatusLabel();
 }
 
 void DataTabWidget::runDeclustering() {
@@ -322,9 +322,7 @@ void DataTabWidget::runDeclustering() {
     // it, so they don't keep claiming a transform that Project no longer
     // has applied.
     syncTransformControlsFromProject();
-    transformStatusLabel_->setText(project_->dataTransform() == vw::transform::TransformKind::None
-                                        ? "No transform applied (raw values)."
-                                        : "Transform applied.");
+    updateTransformStatusLabel();
 }
 
 void DataTabWidget::runTransform() {
@@ -378,6 +376,12 @@ void DataTabWidget::syncTransformControlsFromProject() {
     }
 }
 
+void DataTabWidget::updateTransformStatusLabel() {
+    transformStatusLabel_->setText(project_->dataTransform() == vw::transform::TransformKind::None
+                                        ? "No transform applied (raw values)."
+                                        : "Transform applied.");
+}
+
 void DataTabWidget::refreshFromProject() {
     if (!project_->hasDataset()) {
         return;
@@ -424,6 +428,14 @@ void DataTabWidget::refreshFromProject() {
     }
 
     syncTransformControlsFromProject();
+    // syncTransformControlsFromProject() deliberately doesn't touch
+    // transformStatusLabel_ (see its declaration), so without this the
+    // label would keep showing a stale transform status from a previous
+    // project/session (or its blank constructor-default text on a first
+    // "Open Project..." with a transform already recorded), even though
+    // the combo and Project's dataTransform() now reflect the opened
+    // project's actual state.
+    updateTransformStatusLabel();
 
     refreshTable();
 }

@@ -351,6 +351,49 @@ private slots:
         QVERIFY(statusLabel->text().contains("No transform"));
     }
 
+    // Regression test for the re-review finding (follow-up to the
+    // confirmLoad()/browseAndLoadVectorFile() fix above): refreshFromProject()
+    // -- the path MainWindow's "Open Project..." handler calls on its single,
+    // persistent DataTabWidget -- also calls syncTransformControlsFromProject()
+    // and previously stopped there, leaving transformStatusLabel_ showing a
+    // stale "Transform applied." from a transform applied earlier in the same
+    // session even though the combo and Project::dataTransform() both now say
+    // "None". Reuses a single DataTabWidget instance across both phases (a
+    // fresh-instance-per-test structure would never exercise the label's
+    // stale carry-over from a prior session, since a fresh widget's label
+    // starts blank rather than "Transform applied.").
+    void refreshFromProjectResetsTransformStatusLabel() {
+        Project project;
+        DataTabWidget widget(&project);
+        widget.openFile("fixtures/GOSSAN.DAT");
+        widget.findChild<QComboBox*>("xColumnCombo")->setCurrentIndex(1);
+        widget.findChild<QComboBox*>("yColumnCombo")->setCurrentIndex(2);
+        widget.findChild<QComboBox*>("valueColumnCombo")->setCurrentIndex(5);
+        widget.confirmLoad();
+
+        auto* transformCombo = widget.findChild<QComboBox*>("transformCombo");
+        auto* statusLabel = widget.findChild<QLabel*>("transformStatusLabel");
+        transformCombo->setCurrentIndex(1); // "Log"
+        widget.runTransform();
+        QCOMPARE(project.dataTransform(), vw::transform::TransformKind::Log);
+        QVERIFY(statusLabel->text().contains("Transform applied"));
+
+        // Mutate project_ in place the way MainWindow's "Open Project..."
+        // handler does (project_->loadFromFile(), bypassing this widget's
+        // own openFile()/confirmLoad() slots entirely) so that
+        // dataTransform() resets to None without any DataTabWidget slot
+        // having had a chance to resync the label itself -- isolating
+        // refreshFromProject()'s own responsibility to do so.
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        QCOMPARE(project.dataTransform(), vw::transform::TransformKind::None);
+        QVERIFY(statusLabel->text().contains("Transform applied")); // still stale
+
+        widget.refreshFromProject();
+
+        QVERIFY(!statusLabel->text().contains("Transform applied"));
+        QVERIFY(statusLabel->text().contains("No transform"));
+    }
+
     // Regression test for the "no dataset loaded" Minor finding: clicking
     // Apply Transform with no dataset loaded must produce an informative
     // status message instead of a bare "Transform failed: ".
