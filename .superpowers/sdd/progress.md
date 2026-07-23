@@ -717,6 +717,62 @@ Execution mode: strictly sequential (2 tasks: Task1 LM core blocks Task2 GUI wir
 ## (feature/gdal-field-picker, feature/polygonal-decluster-test-gap, feature/convergence-fix)
 ## concurrently, continuing the established parallel-implementation pattern.
 
+# Plan 16: GDAL Vector Field-Picker — Progress Ledger
+
+Plan: docs/superpowers/plans/2026-07-23-variowin-reborn-gdal-field-picker.md
+Design: docs/superpowers/specs/2026-07-23-variowin-reborn-gdal-field-picker-design.md
+Worktree: C:\claude-variowin-fieldpicker-wt (branch feature/gdal-field-picker, created at 77b97a6)
+Closes a real bug found while designing: Project::loadVectorFile unconditionally took the FIRST
+attribute field as the value column, no user choice, even with multiple numeric fields available
+(confirmed by reading the actual code, not assumed from the ledger's old framing).
+Execution mode: strictly sequential (2 tasks: Task1 Project core blocks Task2 GUI picker)
+- Task 1: complete (commit 6f0bcfc, loadVectorFile signature change + peekVectorFieldNames +
+  .vwproj persistence by field NAME). Implementer found a SECOND real call site the brief missed
+  (DataTabWidget.cpp, actually Task 2's file) that would fail to compile under the new signature
+  -- fixed mechanically using the brief's own analogous pattern, no picker UI added, scope kept
+  minimal. Review: Spec compliant with this justified deviation, Task quality approved, no
+  Critical/Important issues. Reviewer independently confirmed the second call site genuinely
+  wouldn't compile without the fix, confirmed the fix doesn't creep into Task 2's scope and
+  leaves a clean extension point, confirmed peekVectorFieldNames shares readVectorPoints/
+  fieldNames with loadVectorFile (single source of truth, no drift risk), confirmed missing-
+  field-on-reload fails gracefully via the same code path as the already-tested unknown-field
+  case, and confirmed the single-numeric-field case still works with zero ceremony via the
+  default QString() parameter. A few Minor items noted, all inherited from the brief's own
+  prescribed pattern (peekVectorFieldNames does a full point-feature read not a lightweight
+  metadata peek, matching the pre-existing peekGeoEasVariableNames precedent; no dedicated test
+  for the DataTabWidget.cpp call-site fix itself, though DataTabWidgetTest still passes).
+  Independently rebuilt and reran ctest on both platforms: 29/29.
+- Task 2: complete (commit 8224c28, inline field-picker UI in DataTabWidget -- peek/populate
+  combo/explicit confirm mirroring the existing GeoEAS column-picker convention, single-field
+  files skip the picker entirely). Reused Plan 14's syncTransformControlsFromProject()-style
+  consolidation pattern for state resync, given this exact widget needed 3 fix rounds in Plan
+  14 to close a staleness bug -- added a Vector branch to refreshFromProject() (re-peeks fields,
+  restores the persisted selection by name via findText) and a symmetric fix clearing the vector
+  picker after a GeoEAS load. Review: Spec compliant (verbatim match to brief). Reviewer did an
+  independent exhaustive sweep per the Plan-14-precedent warning rather than trusting the
+  report's claimed sites: read Project::declusterCell/declusterPolygon directly and confirmed
+  neither touches vectorValueField_/datasetSourceKind_/datasetSourcePath_ (redeclustering
+  genuinely needs no resync); traced the exact stale-click failure mode the confirmLoad() fix
+  prevents (a still-enabled "Load Selected Field" button silently reloading a stale vector file
+  after a GeoEAS load) and confirmed it's a real fix, not over-fixing; found ONE additional site
+  independently that neither the brief nor the report mentioned (openFile()'s GeoEAS peek doesn't
+  clear the vector picker's enabled state, allowing a transient dual-enabled UI state) -- traced
+  it through and confirmed it's a pre-existing UX-ambiguity class, not a staleness regression,
+  since whichever confirm path runs second correctly clears the other side. Task quality
+  approved, no Critical/Important issues. 2 Minor items: refreshFromProject()'s findText()
+  fallback to index 0 on a not-found persisted field name is graceful (no crash) but silently
+  selects a different field with no status-label indication; the single-field refresh path is
+  hand-traced-correct but has no dedicated test (only the 2-field case is tested). Reviewer
+  explicitly judged a separate final whole-branch review unwarranted -- directly read Task 1's
+  actual Project.cpp implementation in full (not just its interface) while validating Task 2's
+  integration claims, so the cross-task interaction surface a final pass exists to catch was
+  already covered in this single review. Independently rebuilt and reran ctest on both
+  platforms at individual-test-slot granularity (not just aggregate pass/fail): 29/29.
+
+## Plan 16 status: COMPLETE. GDAL vector field-picker closes a real bug where the app silently
+## picked the first attribute field with no user choice -- users can now see and pick which
+## numeric field becomes the value column, with the choice persisted across project save/load.
+
 # Plan 17: Polygonal Declustering Non-Rectangular-Hull Test Gap — Progress Ledger
 
 Plan: docs/superpowers/plans/2026-07-23-variowin-reborn-polygonal-decluster-test-gap.md

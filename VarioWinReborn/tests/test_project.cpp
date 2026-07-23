@@ -157,7 +157,57 @@ private slots:
     void loadVectorFileFailsGracefullyOnBadPath() {
         Project project;
         QString error;
-        QVERIFY(!project.loadVectorFile("fixtures/DOES_NOT_EXIST.csv", &error));
+        QVERIFY(!project.loadVectorFile("fixtures/DOES_NOT_EXIST.csv", QString(), &error));
+        QVERIFY(!error.isEmpty());
+    }
+
+    void loadVectorFileFailsWhenMultipleNumericFieldsAndNoneChosen() {
+        Project project;
+        QString error;
+        QVERIFY(!project.loadVectorFile("fixtures/points_multi_value.csv", QString(), &error));
+        QVERIFY(!project.hasDataset());
+        QVERIFY(error.contains("2"));
+        QVERIFY(error.contains("numeric field"));
+    }
+
+    void loadVectorFileLoadsExplicitlyChosenFieldAmongMultiple() {
+        Project project;
+        QVERIFY(project.loadVectorFile("fixtures/points_multi_value.csv", "silver"));
+
+        QVERIFY(project.hasDataset());
+        QCOMPARE(project.dataset()->pointCount(), std::size_t(4));
+        QCOMPARE(QString::fromStdString(project.dataset()->variableNames()[0]), QString("silver"));
+        QVERIFY(qAbs(project.dataset()->points()[0].values[0] - 5.5) < 1e-9);
+        QCOMPARE(project.vectorValueField(), QString("silver"));
+    }
+
+    void loadVectorFileFailsOnUnknownFieldName() {
+        Project project;
+        QString error;
+        QVERIFY(!project.loadVectorFile("fixtures/points_multi_value.csv", "platinum", &error));
+        QVERIFY(!project.hasDataset());
+        QVERIFY(error.contains("platinum"));
+    }
+
+    void loadVectorFileSingleFieldStillAutoSelectsWithoutAChoice() {
+        // Unchanged behavior for the common case: a file with exactly one
+        // numeric field loads immediately with no valueField needed.
+        Project project;
+        QVERIFY(project.loadVectorFile("fixtures/points.csv"));
+        QCOMPARE(project.vectorValueField(), QString("value"));
+    }
+
+    void peekVectorFieldNamesListsAllNumericFieldsInOrder() {
+        auto names = peekVectorFieldNames("fixtures/points_multi_value.csv");
+        QCOMPARE(names.size(), 2);
+        QCOMPARE(names[0], QString("gold"));
+        QCOMPARE(names[1], QString("silver"));
+    }
+
+    void peekVectorFieldNamesFailsGracefullyOnBadPath() {
+        QString error;
+        auto names = peekVectorFieldNames("fixtures/DOES_NOT_EXIST.csv", &error);
+        QVERIFY(names.isEmpty());
         QVERIFY(!error.isEmpty());
     }
 
@@ -359,6 +409,23 @@ private slots:
         QVERIFY(!reloaded.loadFromFile(projectPath, &error));
         QVERIFY(!error.isEmpty());
         QVERIFY(!reloaded.hasDataset());
+    }
+
+    void saveAndReloadPreservesVectorValueFieldChoice() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+
+        Project toSave;
+        QVERIFY(toSave.loadVectorFile("fixtures/points_multi_value.csv", "silver"));
+        const QString projectPath = dir.filePath("multi_value_session.vwproj");
+        QVERIFY(toSave.saveToFile(projectPath));
+
+        Project reloaded;
+        QString error;
+        QVERIFY(reloaded.loadFromFile(projectPath, &error));
+        QVERIFY(error.isEmpty());
+        QCOMPARE(reloaded.vectorValueField(), QString("silver"));
+        QVERIFY(qAbs(reloaded.dataset()->points()[0].values[0] - 5.5) < 1e-9);
     }
 
     void loadFromFileFailsGracefullyOnMalformedJson() {

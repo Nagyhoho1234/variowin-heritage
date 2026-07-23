@@ -78,6 +78,12 @@ DataTabWidget::DataTabWidget(Project* project, QWidget* parent)
     valueColumnCombo_ = new QComboBox(this);
     valueColumnCombo_->setObjectName("valueColumnCombo");
 
+    vectorValueFieldCombo_ = new QComboBox(this);
+    vectorValueFieldCombo_->setObjectName("vectorValueFieldCombo");
+    vectorLoadButton_ = new QPushButton("Load Selected Field", this);
+    vectorLoadButton_->setObjectName("vectorLoadButton");
+    vectorLoadButton_->setEnabled(false);
+
     confirmButton_ = new QPushButton("Load", this);
     confirmButton_->setEnabled(false);
 
@@ -136,6 +142,9 @@ DataTabWidget::DataTabWidget(Project* project, QWidget* parent)
     columnForm->addRow("Y column:", yColumnCombo_);
     columnForm->addRow("Value column:", valueColumnCombo_);
 
+    auto* vectorFieldForm = new QFormLayout;
+    vectorFieldForm->addRow("Value field:", vectorValueFieldCombo_);
+
     auto* declusterForm = new QFormLayout;
     declusterForm->addRow("Method:", declusterMethodCombo_);
     declusterForm->addRow("Number of cell sizes:", numCellSizesSpin_);
@@ -162,6 +171,8 @@ DataTabWidget::DataTabWidget(Project* project, QWidget* parent)
     auto* layout = new QVBoxLayout(this);
     layout->addWidget(browseButton_);
     layout->addWidget(loadVectorButton_);
+    layout->addLayout(vectorFieldForm);
+    layout->addWidget(vectorLoadButton_);
     layout->addWidget(statusLabel_);
     layout->addLayout(columnForm);
     layout->addWidget(confirmButton_);
@@ -173,6 +184,7 @@ DataTabWidget::DataTabWidget(Project* project, QWidget* parent)
     connect(loadVectorButton_, &QPushButton::clicked, this,
             &DataTabWidget::browseAndLoadVectorFile);
     connect(confirmButton_, &QPushButton::clicked, this, &DataTabWidget::confirmLoad);
+    connect(vectorLoadButton_, &QPushButton::clicked, this, &DataTabWidget::confirmVectorLoad);
     connect(declusterButton_, &QPushButton::clicked, this, &DataTabWidget::runDeclustering);
     connect(declusterMethodCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
             [this](int index) {
@@ -227,6 +239,16 @@ void DataTabWidget::confirmLoad() {
 
     statusLabel_->setText("Loaded " + QString::number(project_->dataset()->pointCount()) +
                            " points from " + pendingFilePath_);
+
+    // Symmetric fix to the one browseAndLoadVectorFile() already applies in
+    // the other direction: a GeoEAS load just replaced whatever dataset was
+    // active, so the vector picker's state (if any) is now stale -- clear it
+    // so a stray click on "Load Selected Field" can't silently reload an old
+    // vector file and discard the GeoEAS dataset just loaded.
+    vectorValueFieldCombo_->clear();
+    pendingVectorFilePath_.clear();
+    vectorLoadButton_->setEnabled(false);
+
     refreshTable();
     // Project::loadGeoEas resets dataTransform_ to None; pull the Transform
     // group box back in line so it doesn't keep showing a previous
@@ -243,12 +265,55 @@ void DataTabWidget::confirmLoad() {
 void DataTabWidget::browseAndLoadVectorFile() {
     const QString path = QFileDialog::getOpenFileName(this, "Load Vector File", {},
                                                         "Vector files (*.shp *.gpkg *.csv)");
-    if (path.isEmpty()) {
+    if (!path.isEmpty()) {
+        openVectorFile(path);
+    }
+}
+
+void DataTabWidget::openVectorFile(const QString& path) {
+    QString error;
+    const QStringList fields = peekVectorFieldNames(path, &error);
+
+    vectorValueFieldCombo_->clear();
+    if (fields.isEmpty()) {
+        statusLabel_->setText("Failed to read file: " +
+                               (error.isEmpty() ? QString("no numeric fields found.") : error));
+        pendingVectorFilePath_.clear();
+        vectorLoadButton_->setEnabled(false);
         return;
     }
 
+    vectorValueFieldCombo_->addItems(fields);
+    pendingVectorFilePath_ = path;
+
+    if (fields.size() == 1) {
+        // Only one numeric field available -- nothing to pick, load
+        // immediately (matches the app's pre-picker zero-friction UX for
+        // the common single-value-column case).
+        vectorLoadButton_->setEnabled(false);
+        loadVectorFieldAndRefresh(path, fields[0]);
+        return;
+    }
+
+    // Multiple numeric fields: require an explicit user choice before
+    // loading -- this is the whole point of the picker. Previously
+    // Project::loadVectorFile silently picked the first field with no user
+    // choice; that was a real bug an ideation review flagged.
+    vectorLoadButton_->setEnabled(true);
+    statusLabel_->setText("Multiple numeric fields found in " + path +
+                           " -- choose the value field, then click \"Load Selected Field\".");
+}
+
+void DataTabWidget::confirmVectorLoad() {
+    if (pendingVectorFilePath_.isEmpty()) {
+        return;
+    }
+    loadVectorFieldAndRefresh(pendingVectorFilePath_, vectorValueFieldCombo_->currentText());
+}
+
+void DataTabWidget::loadVectorFieldAndRefresh(const QString& path, const QString& field) {
     QString error;
-    const bool ok = project_->loadVectorFile(path, &error);
+    const bool ok = project_->loadVectorFile(path, field, &error);
     if (!ok) {
         statusLabel_->setText("Load failed: " + error);
         return;
@@ -265,10 +330,8 @@ void DataTabWidget::browseAndLoadVectorFile() {
     pendingFilePath_.clear();
     confirmButton_->setEnabled(false);
 
-    const QString valueField =
-        QString::fromStdString(project_->dataset()->variableNames()[0]);
     statusLabel_->setText("Loaded " + QString::number(project_->dataset()->pointCount()) +
-                           " points from " + path + " (value column: \"" + valueField + "\")");
+                           " points from " + path + " (value column: \"" + field + "\")");
     refreshTable();
     // Project::loadVectorFile resets dataTransform_ to None; pull the
     // Transform group box back in line so it doesn't keep showing a
@@ -404,12 +467,38 @@ void DataTabWidget::refreshFromProject() {
         }
         pendingFilePath_ = project_->datasetSourcePath();
         confirmButton_->setEnabled(true);
+
+        vectorValueFieldCombo_->clear();
+        pendingVectorFilePath_.clear();
+        vectorLoadButton_->setEnabled(false);
+    } else if (project_->datasetSourceKind() == Project::DatasetSourceKind::Vector) {
+        QString error;
+        const QStringList fields =
+            peekVectorFieldNames(project_->datasetSourcePath(), &error);
+        vectorValueFieldCombo_->clear();
+        if (!fields.isEmpty()) {
+            vectorValueFieldCombo_->addItems(fields);
+            const int idx = vectorValueFieldCombo_->findText(project_->vectorValueField());
+            vectorValueFieldCombo_->setCurrentIndex(idx >= 0 ? idx : 0);
+        }
+        pendingVectorFilePath_ = project_->datasetSourcePath();
+        vectorLoadButton_->setEnabled(fields.size() > 1);
+
+        xColumnCombo_->clear();
+        yColumnCombo_->clear();
+        valueColumnCombo_->clear();
+        pendingFilePath_.clear();
+        confirmButton_->setEnabled(false);
     } else {
         xColumnCombo_->clear();
         yColumnCombo_->clear();
         valueColumnCombo_->clear();
         pendingFilePath_.clear();
         confirmButton_->setEnabled(false);
+
+        vectorValueFieldCombo_->clear();
+        pendingVectorFilePath_.clear();
+        vectorLoadButton_->setEnabled(false);
     }
 
     statusLabel_->setText("Loaded " + QString::number(project_->dataset()->pointCount()) +
