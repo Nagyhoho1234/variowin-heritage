@@ -83,13 +83,21 @@ void MainWindow::openProject() {
     }
 
     QString error;
-    if (!project_->loadFromFile(path, &error)) {
+    const bool ok = project_->loadFromFile(path, &error);
+
+    // Always resync the GUI with Project's actual current state, whether the
+    // load fully succeeded, partially succeeded (a later replay stage in
+    // Project::loadFromFile() failed after earlier stages already mutated
+    // dataset/decluster state), or failed outright -- otherwise the tabs can
+    // keep showing stale data that no longer matches Project.
+    dataTab_->refreshFromProject();
+    variogramTab_->refreshFromProject();
+    modelTab_->refreshFromProject();
+
+    if (!ok) {
         QMessageBox::warning(this, "Open Project Failed", error);
         return;
     }
 
-    dataTab_->refreshFromProject();
-    variogramTab_->refreshFromProject();
-    modelTab_->refreshFromProject();
     statusBar()->showMessage("Project loaded from " + path, 5000);
 }

@@ -2,6 +2,9 @@
 #include <QtTest>
 #include <QSignalSpy>
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QTemporaryDir>
 
 #include "Project.hpp"
@@ -375,6 +378,71 @@ private slots:
         QString error;
         QVERIFY(!project.loadFromFile("fixtures/DOES_NOT_EXIST.vwproj", &error));
         QVERIFY(!error.isEmpty());
+    }
+
+    // Regression test for the reviewer finding on Task 3: loadFromFile()
+    // replays a saved recipe through Project's own mutating methods
+    // (dataset, then decluster, then variogram, then model), and a later
+    // stage can throw (e.g. vw::variogram::computeExperimentalVariogram
+    // internally sizes std::vector buffers from ComputeParams::numLags --
+    // casting a corrupt/negative numLags to std::size_t yields an enormous
+    // buffer size, and the vector constructor throws std::length_error).
+    // Before the fix, that exception propagated straight out of
+    // loadFromFile() uncaught. Hand-build a .vwproj whose dataset section is
+    // valid (so the dataset-load stage succeeds and mutates Project) but
+    // whose variogram section is degenerate, to exercise exactly that
+    // partial-replay failure path.
+    void loadFromFileCatchesExceptionDuringVariogramReplayInsteadOfCrashing() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString dataCopyPath = dir.filePath("points_copy.csv");
+        QVERIFY(QFile::copy("fixtures/points.csv", dataCopyPath));
+
+        QJsonObject root;
+        root["formatVersion"] = 1;
+
+        QJsonObject datasetObj;
+        datasetObj["sourcePath"] = dataCopyPath;
+        datasetObj["loader"] = "vector";
+        root["dataset"] = datasetObj;
+
+        QJsonObject variogramObj;
+        variogramObj["lagSpacing"] = 1.0;
+        variogramObj["lagTolerance"] = -1.0;
+        variogramObj["numLags"] = -1; // degenerate: casts to a huge std::size_t downstream
+        QJsonArray dirs;
+        QJsonObject dir0;
+        dir0["directionDeg"] = 0.0;
+        dir0["angleToleranceDeg"] = 22.5;
+        dirs.append(dir0);
+        variogramObj["directions"] = dirs;
+        root["variogram"] = variogramObj;
+
+        const QString projectPath = dir.filePath("corrupt.vwproj");
+        QFile file(projectPath);
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Text));
+        file.write(QJsonDocument(root).toJson());
+        file.close();
+
+        Project project;
+        QString error;
+        const bool ok = project.loadFromFile(projectPath, &error);
+
+        // Must return false with a descriptive error, not throw out of this
+        // call (an uncaught exception here would abort the test process
+        // instead of reaching these assertions at all).
+        QVERIFY(!ok);
+        QVERIFY(!error.isEmpty());
+
+        // Documents the partial-mutation behavior the fix accepts rather
+        // than hides: the dataset stage ran (and succeeded) before the
+        // variogram stage failed, so Project is left with a dataset loaded
+        // even though loadFromFile() overall reports failure -- this is
+        // exactly why callers (MainWindow::openProject()) must always
+        // refresh their tabs after a loadFromFile() call, not only on
+        // success.
+        QVERIFY(project.hasDataset());
+        QVERIFY(!project.hasVariogram());
     }
 };
 

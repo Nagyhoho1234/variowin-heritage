@@ -113,9 +113,20 @@ public:
     // compute path). Returns false (and fills errorMessage if non-null, with
     // a specific, actionable reason) on malformed JSON, a missing project
     // file, or -- most commonly -- the original data file having moved or
-    // been deleted; on failure, this Project is left exactly as it was
-    // before the call (no partial mutation), since failure is always
-    // detected before any state-changing call runs.
+    // been deleted. The dataset-reload check runs before any state-changing
+    // call, so a missing/invalid source data file leaves this Project
+    // untouched. However, the decluster-replay and variogram-replay steps
+    // run through this class's normal mutating methods (declusterCell/
+    // declusterPolygon/computeVariogram), so a later stage failing (e.g. a
+    // hand-edited/corrupted file with a degenerate lagSpacing/numLags) can
+    // leave the dataset/decluster state already updated even though
+    // loadFromFile() as a whole returns false -- callers should always
+    // refresh their view of this Project after a loadFromFile() call,
+    // success or failure. Any exception thrown by a replayed step (e.g.
+    // vw::variogram::computeExperimentalVariogram allocating a
+    // pathological-size buffer for a corrupt numLags) is caught here and
+    // converted into a false return with errorMessage set -- it never
+    // propagates out of this call.
     bool loadFromFile(const QString& path, QString* errorMessage = nullptr);
 
 signals:

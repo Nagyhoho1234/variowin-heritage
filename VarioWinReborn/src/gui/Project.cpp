@@ -371,14 +371,34 @@ bool Project::loadFromFile(const QString& path, QString* errorMessage) {
             params.numOffsets = cellObj.value("numOffsets").toInt(4);
             params.anisotropyY = cellObj.value("anisotropyY").toDouble(1.0);
             params.minimize = cellObj.value("minimize").toBool(true);
-            if (!declusterCell(params)) {
+            bool ok = false;
+            try {
+                ok = declusterCell(params);
+            } catch (const std::exception& e) {
+                if (errorMessage) {
+                    *errorMessage = "Failed to replay cell declustering from project file (" +
+                                     path + "): " + QString::fromStdString(e.what());
+                }
+                return false;
+            }
+            if (!ok) {
                 if (errorMessage) {
                     *errorMessage = "Failed to replay cell declustering from project file: " + path;
                 }
                 return false;
             }
         } else if (method == "polygonal") {
-            if (!declusterPolygon()) {
+            bool ok = false;
+            try {
+                ok = declusterPolygon();
+            } catch (const std::exception& e) {
+                if (errorMessage) {
+                    *errorMessage = "Failed to replay polygonal declustering from project file (" +
+                                     path + "): " + QString::fromStdString(e.what());
+                }
+                return false;
+            }
+            if (!ok) {
                 if (errorMessage) {
                     *errorMessage =
                         "Failed to replay polygonal declustering from project file: " + path;
@@ -400,7 +420,17 @@ bool Project::loadFromFile(const QString& path, QString* errorMessage) {
             params.directions.push_back(vw::variogram::DirectionalParams{
                 d.value("directionDeg").toDouble(0.0), d.value("angleToleranceDeg").toDouble(22.5)});
         }
-        if (!computeVariogram(params)) {
+        bool ok = false;
+        try {
+            ok = computeVariogram(params);
+        } catch (const std::exception& e) {
+            if (errorMessage) {
+                *errorMessage = "Failed to replay variogram computation from project file (" +
+                                 path + "): " + QString::fromStdString(e.what());
+            }
+            return false;
+        }
+        if (!ok) {
             if (errorMessage) {
                 *errorMessage = "Failed to replay variogram computation from project file: " + path;
             }
