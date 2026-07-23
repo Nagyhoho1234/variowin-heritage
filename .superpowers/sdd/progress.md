@@ -246,3 +246,11 @@ Execution mode: sequential (3 tasks), verified on BOTH Windows and Linux per tas
 ## surfaced a real pre-existing false-convergence gap. Comment corrected, regression guard
 ## added, ledger updated to reflect the precise diagnosis. Commit 08b36e9, 26/26 verified on
 ## both platforms.
+
+# Plan 11: Anisotropic Model Fitting — Progress Ledger
+
+Plan: docs/superpowers/plans/2026-07-23-variowin-reborn-anisotropic-fitting.md
+Fable review: NO-GO -> fixed (test string-containment bug that would false-fail against correct
+code; missing #include <cmath>) -> geometric anisotropy math independently hand-verified correct
+(matches GSLIB's standard construction), isotropic-equivalence proven algebraically
+Execution mode: sequential (2 tasks), verified on BOTH Windows and Linux per task
