@@ -317,6 +317,40 @@ private slots:
         QCOMPARE(transformCombo->currentIndex(), 0); // "None" -- was "Log" before the fix
     }
 
+    // Regression test for the re-review finding: syncTransformControlsFromProject()
+    // deliberately never touches transformStatusLabel_, but confirmLoad()'s
+    // success path previously called it and stopped there, leaving the label
+    // showing a stale "Transform applied." from a transform applied to the
+    // previously loaded dataset even though the combo and Project's
+    // dataTransform() both now say "None".
+    void confirmLoadResetsTransformStatusLabel() {
+        Project project;
+        DataTabWidget widget(&project);
+        widget.openFile("fixtures/GOSSAN.DAT");
+        widget.findChild<QComboBox*>("xColumnCombo")->setCurrentIndex(1);
+        widget.findChild<QComboBox*>("yColumnCombo")->setCurrentIndex(2);
+        widget.findChild<QComboBox*>("valueColumnCombo")->setCurrentIndex(5);
+        widget.confirmLoad();
+
+        auto* transformCombo = widget.findChild<QComboBox*>("transformCombo");
+        auto* statusLabel = widget.findChild<QLabel*>("transformStatusLabel");
+        transformCombo->setCurrentIndex(1); // "Log"
+        widget.runTransform();
+        QCOMPARE(project.dataTransform(), vw::transform::TransformKind::Log);
+        QVERIFY(statusLabel->text().contains("Transform applied"));
+
+        // Re-load the same GeoEAS file, simulating loading a fresh dataset.
+        widget.openFile("fixtures/GOSSAN.DAT");
+        widget.findChild<QComboBox*>("xColumnCombo")->setCurrentIndex(1);
+        widget.findChild<QComboBox*>("yColumnCombo")->setCurrentIndex(2);
+        widget.findChild<QComboBox*>("valueColumnCombo")->setCurrentIndex(5);
+        widget.confirmLoad();
+
+        QCOMPARE(project.dataTransform(), vw::transform::TransformKind::None);
+        QVERIFY(!statusLabel->text().contains("Transform applied"));
+        QVERIFY(statusLabel->text().contains("No transform"));
+    }
+
     // Regression test for the "no dataset loaded" Minor finding: clicking
     // Apply Transform with no dataset loaded must produce an informative
     // status message instead of a bare "Transform failed: ".

@@ -232,6 +232,12 @@ void DataTabWidget::confirmLoad() {
     // group box back in line so it doesn't keep showing a previous
     // dataset's transform selection.
     syncTransformControlsFromProject();
+    // syncTransformControlsFromProject() deliberately doesn't touch
+    // transformStatusLabel_ (see its declaration), so without this the
+    // label would keep showing a stale "Transform applied." from before
+    // this load, even though the combo and Project's dataTransform() now
+    // both say "None".
+    transformStatusLabel_->setText("No transform applied (raw values).");
 }
 
 void DataTabWidget::browseAndLoadVectorFile() {
@@ -268,6 +274,12 @@ void DataTabWidget::browseAndLoadVectorFile() {
     // Transform group box back in line so it doesn't keep showing a
     // previous dataset's transform selection.
     syncTransformControlsFromProject();
+    // syncTransformControlsFromProject() deliberately doesn't touch
+    // transformStatusLabel_ (see its declaration), so without this the
+    // label would keep showing a stale "Transform applied." from before
+    // this load, even though the combo and Project's dataTransform() now
+    // both say "None".
+    transformStatusLabel_->setText("No transform applied (raw values).");
 }
 
 void DataTabWidget::runDeclustering() {

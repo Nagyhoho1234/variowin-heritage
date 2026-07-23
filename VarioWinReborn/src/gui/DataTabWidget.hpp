@@ -40,13 +40,19 @@ private slots:
 private:
     void refreshTable();
 
-    // Resyncs transformCombo_/logShiftSpin_/transformStatusLabel_ from
-    // project_->dataTransform() (and, for Log, dataTransformLogShift()).
-    // Project's dataTransform_ can change (or fail to change) as a side
-    // effect of several operations besides a successful runTransform() --
-    // a failed transform attempt, re-declustering's invalidation cascade,
-    // and loading a new dataset all leave these controls stale unless this
-    // is called afterward.
+    // Resyncs transformCombo_/logShiftSpin_ from project_->dataTransform()
+    // (and, for Log, dataTransformLogShift()). Project's dataTransform_ can
+    // change (or fail to change) as a side effect of several operations
+    // besides a successful runTransform() -- a failed transform attempt,
+    // re-declustering's invalidation cascade, and loading a new dataset all
+    // leave these controls stale unless this is called afterward.
+    //
+    // Deliberately does NOT touch transformStatusLabel_: runTransform()'s
+    // failure branch calls this to resync the combo/shift but needs its own
+    // error message left alone in the label. Callers that need the label
+    // updated (e.g. because they reset the transform to None as a side
+    // effect and the label would otherwise show a stale message) must set
+    // it themselves after calling this.
     void syncTransformControlsFromProject();
 
     Project* project_;
