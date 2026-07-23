@@ -1,7 +1,6 @@
 // VarioWinReborn/src/core/vw_types/src/grid_rasterize.cpp
 #include "vw/types/grid_rasterize.hpp"
 
-#include <cmath>
 #include <stdexcept>
 
 namespace vw {
@@ -20,8 +19,7 @@ Grid2D rasterizeModelToGrid(const VariogramModel& model, double halfExtent, int 
         const double y = -halfExtent + static_cast<double>(iy) * size;
         for (std::size_t ix = 0; ix < n; ++ix) {
             const double x = -halfExtent + static_cast<double>(ix) * size;
-            const double h = std::sqrt(x * x + y * y);
-            grid.set(ix, iy, model.evaluate(h));
+            grid.set(ix, iy, model.evaluate(x, y));
         }
     }
 
