@@ -116,6 +116,28 @@ private slots:
         auto* table = widget.findChild<QTableView*>("lagTableView");
         QCOMPARE(table->model()->rowCount(), 50);
     }
+
+    void chartClearsWhenDatasetChangesUpstream() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+
+        VariogramTabWidget widget(&project);
+        widget.findChild<QDoubleSpinBox*>("lagSpacingSpin")->setValue(300.0);
+        widget.findChild<QSpinBox*>("numLagsSpin")->setValue(5);
+        widget.compute();
+
+        auto* chart = widget.findChild<LineChartWidget*>("variogramChart");
+        QVERIFY(chart->series().size() > 0);
+        auto* table = widget.findChild<QTableView*>("lagTableView");
+        QVERIFY(table->model()->rowCount() > 0);
+
+        // A reload emits Project::datasetChanged, which resets variogram_ --
+        // the previously-plotted result is now stale and must not linger.
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 6));
+
+        QCOMPARE(chart->series().size(), 0);
+        QCOMPARE(table->model()->rowCount(), 0);
+    }
 };
 
 QTEST_MAIN(TestVariogramTabWidget)

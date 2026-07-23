@@ -29,6 +29,8 @@ public slots:
     // Requires project_->hasDataset(). Returns false otherwise.
     bool computeExperimentalSurface();
     bool exportExperimentalGridToImage(const QString& path);
+    void handleDatasetChanged();
+    void handleModelChanged();
 
 private slots:
     void browseAndLoadGrid();

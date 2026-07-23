@@ -23,6 +23,7 @@ public slots:
     void compute();
     void addDirection();
     void removeSelectedDirection();
+    void handleUpstreamDataChanged();
 
 private:
     Project* project_;

@@ -177,6 +177,10 @@ VariogramTabWidget::VariogramTabWidget(Project* project, QWidget* parent)
     connect(addDirButton, &QPushButton::clicked, this, &VariogramTabWidget::addDirection);
     connect(removeDirButton, &QPushButton::clicked, this,
             &VariogramTabWidget::removeSelectedDirection);
+    connect(project_, &Project::datasetChanged, this,
+            &VariogramTabWidget::handleUpstreamDataChanged);
+    connect(project_, &Project::declusterChanged, this,
+            &VariogramTabWidget::handleUpstreamDataChanged);
 }
 
 void VariogramTabWidget::addDirection() {
@@ -191,6 +195,13 @@ void VariogramTabWidget::addDirection() {
 
 void VariogramTabWidget::removeSelectedDirection() {
     delete directionList_->takeItem(directionList_->currentRow());
+}
+
+void VariogramTabWidget::handleUpstreamDataChanged() {
+    chart_->setSeries({});
+    auto* model = qobject_cast<LagTableModel*>(lagTableView_->model());
+    model->setLags({});
+    statusLabel_->setText("Data changed upstream -- click Compute to refresh the variogram.");
 }
 
 void VariogramTabWidget::compute() {

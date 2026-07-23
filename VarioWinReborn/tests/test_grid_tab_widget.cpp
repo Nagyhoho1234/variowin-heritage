@@ -111,6 +111,40 @@ private slots:
         GridTabWidget widget(&project);
         QVERIFY(!widget.exportExperimentalGridToImage("unused.png"));
     }
+
+    void experimentalSurfaceClearsWhenDatasetChangesUpstream() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+
+        GridTabWidget widget(&project);
+        QVERIFY(widget.computeExperimentalSurface());
+        auto* view = widget.findChild<PixelMapWidget*>("experimentalGridView");
+        QVERIFY(view->renderToImage().width() > 0);
+
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 6));
+
+        QCOMPARE(view->renderToImage().width(), 0);
+    }
+
+    void modelSurfaceClearsWhenModelChanges() {
+        Project project;
+        vw::VariogramModel model;
+        model.addStructure(vw::NestedStructure{vw::ModelType::Spherical, 1.0, 50.0, 50.0, 0.0});
+        project.setModel(model);
+
+        GridTabWidget widget(&project);
+        widget.findChild<QDoubleSpinBox*>("halfExtentSpin")->setValue(100.0);
+        widget.findChild<QSpinBox*>("gridSizeSpin")->setValue(11);
+        QVERIFY(widget.showModelSurface());
+        auto* view = widget.findChild<PixelMapWidget*>("modelGridView");
+        QVERIFY(view->renderToImage().width() > 0);
+
+        vw::VariogramModel model2;
+        model2.addStructure(vw::NestedStructure{vw::ModelType::Spherical, 2.0, 60.0, 60.0, 0.0});
+        project.setModel(model2);
+
+        QCOMPARE(view->renderToImage().width(), 0);
+    }
 };
 
 QTEST_MAIN(TestGridTabWidget)

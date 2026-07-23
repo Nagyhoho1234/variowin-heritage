@@ -116,6 +116,21 @@ GridTabWidget::GridTabWidget(Project* project, QWidget* parent)
             &GridTabWidget::computeExperimentalSurface);
     connect(exportExperimentalButton_, &QPushButton::clicked, this,
             &GridTabWidget::browseAndExportExperimental);
+    connect(project_, &Project::datasetChanged, this, &GridTabWidget::handleDatasetChanged);
+    connect(project_, &Project::declusterChanged, this, &GridTabWidget::handleDatasetChanged);
+    connect(project_, &Project::modelChanged, this, &GridTabWidget::handleModelChanged);
+}
+
+void GridTabWidget::handleDatasetChanged() {
+    hasExperimentalGrid_ = false;
+    experimentalGridView_->setGrid(nullptr);
+    statusLabel_->setText("Data changed upstream -- recompute the experimental surface.");
+}
+
+void GridTabWidget::handleModelChanged() {
+    hasModelGrid_ = false;
+    modelGridView_->setGrid(nullptr);
+    statusLabel_->setText("Model changed upstream -- re-rasterize the modeled surface.");
 }
 
 GridTabWidget::~GridTabWidget() {
