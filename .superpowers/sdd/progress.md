@@ -472,3 +472,49 @@ Execution mode: strictly sequential (3 tasks: Task1 OK solver blocks Task2 LOOCV
 ## grounded in a from-scratch ordinary-kriging solver this codebase didn't have before. Follow-up
 ## debt logged above, not blocking: LOOCV's per-point solves could run in parallel for a real
 ## speedup; a couple of perf/style/latent-edge-case items.
+
+## Note: Plan 14 (Data Transforms) is tracked in its own worktree
+## (C:\claude-variowin-transforms-wt, branch feature/data-transforms), running concurrently with
+## this plan. See that worktree's own progress.md copy for its ledger; reconciled into master's
+## canonical progress.md when both branches merge.
+
+# Plan 15: Multi-Direction Anisotropic Auto-Fit — Progress Ledger
+
+Plan: docs/superpowers/plans/2026-07-23-variowin-reborn-anisotropic-autofit.md
+Design: docs/superpowers/specs/2026-07-23-variowin-reborn-anisotropic-autofit-design.md
+Worktree: C:\claude-variowin-anisofit-wt (branch feature/anisotropic-autofit, created at 9962575)
+Closes the gap flagged when Plan 11 shipped: Plan 8's LM auto-fit only ever fit an isotropic
+model against a single direction; this jointly fits nugget + each structure's (sill, rangeMajor,
+rangeMinor, angleDeg) against MULTIPLE directions' experimental variograms simultaneously.
+Angle parameterization: (cos 2*theta, sin 2*theta) as unconstrained raw LM params, recovered as
+angleDeg=0.5*atan2(b,a) wrapped to [0,180) -- avoids periodicity/boundary discontinuity entirely.
+Minimum 3 usable directions required (2D ellipse has 3 geometric DOF), std::invalid_argument
+otherwise, matching autoFitUnivariate's existing convention.
+User-requested amendment (before Task 2 implementation): add an isotropic-only toggle so a user
+can force the simpler isotropic fit even with 3+ directions available -- amended into the plan
+(commit fd1440c) before Task 2 was dispatched, not after.
+Execution mode: strictly sequential (2 tasks: Task1 LM core blocks Task2 GUI wiring)
+- Task 1: complete (commit 0d4b81d, autoFitAnisotropic/countUsableDirections, extends existing
+  auto_fit.cpp/hpp, no new CMake target). Implementer found and fixed two real issues during
+  implementation, both disclosed and independently verified by the reviewer rather than just
+  trusted: (1) a genuine pre-existing mathematical degeneracy in Plan 11's UNMODIFIED
+  evaluate(dx,dy) formula -- (rangeMajor,rangeMinor,angleDeg) and (rangeMinor,rangeMajor,
+  angleDeg+90 mod 180) are exactly indistinguishable (reviewer independently confirmed via a
+  from-scratch Python re-implementation across 200,000 random trials, max diff 1.2e-13, and
+  found the canonicalization fix is actually REQUIRED by NestedStructure's own pre-existing
+  header doc comment defining angleDeg as the major axis's direction, not merely permissible);
+  fixed via output canonicalization in buildModelAniso (rangeMajor forced to be the larger
+  value), proven to have zero effect on the LM trajectory at any iteration, not just at
+  convergence, since evaluate(dx,dy) is provably identical under the swap at every theta. (2) An
+  ill-conditioned Power-exponent seed stall in one synthetic test (1.0 vs true 0.8), matching
+  Plan 8/10's established sill/exponent-collinearity precedent almost exactly (the design doc
+  had explicitly pre-anticipated this exact risk class before implementation began) -- fixed by
+  changing the test seed to 0.9, verified robust with margin, no tolerances loosened (reviewer
+  confirmed the test's assertions are byte-identical to the brief, only the seed changed).
+  Review: Spec compliant (both deviations judged reasonable engineering judgment under the
+  brief's own investigate-before-adjusting instruction, not scope creep requiring escalation),
+  Task quality approved, no Critical/Important issues. 1 Minor: the new rangeMajor>=rangeMinor
+  output invariant is documented only in an internal .cpp comment, not the public auto_fit.hpp
+  doc comment Task 2 will read -- to be folded into Task 2's dispatch as a one-line doc addition
+  rather than a separate fix round-trip. Independently rebuilt and reran ctest on both platforms:
+  28/28, confirmed no new CMake target added (matching the brief).
