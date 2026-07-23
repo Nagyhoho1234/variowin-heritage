@@ -3,6 +3,7 @@
 #include "PixelMapWidget.hpp"
 #include "Project.hpp"
 
+#include "vw/io/gdal/raster_io.hpp"
 #include "vw/io/legacy/surfer_grd.hpp"
 #include "vw/types/grid_rasterize.hpp"
 #include "vw/variogram/variogram_surface.hpp"
@@ -16,6 +17,18 @@
 #include <QPushButton>
 #include <QSpinBox>
 #include <QVBoxLayout>
+
+namespace {
+
+// Case-insensitive check for a ".tif"/".tiff" extension, used to branch
+// grid export between GeoTIFF (real numeric Grid2D values) and rendered
+// JPG/PNG images (PixelMapWidget's color-mapped picture).
+bool isGeoTiffPath(const QString& path) {
+    return path.endsWith(".tif", Qt::CaseInsensitive) ||
+           path.endsWith(".tiff", Qt::CaseInsensitive);
+}
+
+} // namespace
 
 GridTabWidget::GridTabWidget(Project* project, QWidget* parent)
     : QWidget(parent), project_(project) {
@@ -151,7 +164,19 @@ bool GridTabWidget::exportLoadedGridToImage(const QString& path) {
         statusLabel_->setText("No loaded grid to export.");
         return false;
     }
-    const bool ok = loadedGridView_->renderToImage().save(path);
+    bool ok = false;
+    if (isGeoTiffPath(path)) {
+        try {
+            vw::io::gdal::writeGeoTiff(path.toStdString(), loadedGrid_);
+            ok = true;
+        } catch (const std::exception& e) {
+            statusLabel_->setText("Failed to export to " + path + ": " +
+                                   QString::fromStdString(e.what()));
+            return false;
+        }
+    } else {
+        ok = loadedGridView_->renderToImage().save(path);
+    }
     statusLabel_->setText(ok ? ("Exported to " + path) : ("Failed to export to " + path));
     return ok;
 }
@@ -161,7 +186,19 @@ bool GridTabWidget::exportModelGridToImage(const QString& path) {
         statusLabel_->setText("No model surface to export: rasterize a model first.");
         return false;
     }
-    const bool ok = modelGridView_->renderToImage().save(path);
+    bool ok = false;
+    if (isGeoTiffPath(path)) {
+        try {
+            vw::io::gdal::writeGeoTiff(path.toStdString(), modelGrid_);
+            ok = true;
+        } catch (const std::exception& e) {
+            statusLabel_->setText("Failed to export to " + path + ": " +
+                                   QString::fromStdString(e.what()));
+            return false;
+        }
+    } else {
+        ok = modelGridView_->renderToImage().save(path);
+    }
     statusLabel_->setText(ok ? ("Exported to " + path) : ("Failed to export to " + path));
     return ok;
 }
@@ -174,16 +211,16 @@ void GridTabWidget::browseAndLoadGrid() {
 }
 
 void GridTabWidget::browseAndExportLoaded() {
-    const QString path =
-        QFileDialog::getSaveFileName(this, "Export Loaded Grid", {}, "Images (*.png *.jpg)");
+    const QString path = QFileDialog::getSaveFileName(this, "Export Loaded Grid", {},
+                                                        "Images (*.png *.jpg *.tif)");
     if (!path.isEmpty()) {
         exportLoadedGridToImage(path);
     }
 }
 
 void GridTabWidget::browseAndExportModel() {
-    const QString path =
-        QFileDialog::getSaveFileName(this, "Export Model Surface", {}, "Images (*.png *.jpg)");
+    const QString path = QFileDialog::getSaveFileName(this, "Export Model Surface", {},
+                                                        "Images (*.png *.jpg *.tif)");
     if (!path.isEmpty()) {
         exportModelGridToImage(path);
     }
@@ -217,14 +254,26 @@ bool GridTabWidget::exportExperimentalGridToImage(const QString& path) {
         statusLabel_->setText("No experimental surface to export: compute one first.");
         return false;
     }
-    const bool ok = experimentalGridView_->renderToImage().save(path);
+    bool ok = false;
+    if (isGeoTiffPath(path)) {
+        try {
+            vw::io::gdal::writeGeoTiff(path.toStdString(), experimentalGrid_);
+            ok = true;
+        } catch (const std::exception& e) {
+            statusLabel_->setText("Failed to export to " + path + ": " +
+                                   QString::fromStdString(e.what()));
+            return false;
+        }
+    } else {
+        ok = experimentalGridView_->renderToImage().save(path);
+    }
     statusLabel_->setText(ok ? ("Exported to " + path) : ("Failed to export to " + path));
     return ok;
 }
 
 void GridTabWidget::browseAndExportExperimental() {
     const QString path = QFileDialog::getSaveFileName(this, "Export Experimental Surface", {},
-                                                        "Images (*.png *.jpg)");
+                                                        "Images (*.png *.jpg *.tif)");
     if (!path.isEmpty()) {
         exportExperimentalGridToImage(path);
     }

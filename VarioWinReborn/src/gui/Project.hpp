@@ -25,6 +25,16 @@ public:
     bool loadGeoEas(const QString& path, int xColumn, int yColumn, int valueColumn,
                      QString* errorMessage = nullptr);
 
+    // Loads points from a GDAL/OGR-supported vector file (SHP, GeoPackage,
+    // or CSV with auto-detected X/Y columns). The value column is the first
+    // non-geometry attribute field found (no manual field picker in this
+    // version). Returns false (and fills errorMessage if non-null) on
+    // failure; on success, behaves exactly like loadGeoEas -- replaces the
+    // dataset, resets declusterResult_/variogram_ (NOT model_ -- loadGeoEas
+    // doesn't touch it either; a user may want to keep the same model shape
+    // across a data reload, per Project.cpp's existing documented rationale).
+    bool loadVectorFile(const QString& path, QString* errorMessage = nullptr);
+
     bool hasDataset() const { return dataset_.has_value(); }
     const vw::Dataset* dataset() const { return dataset_ ? &*dataset_ : nullptr; }
 

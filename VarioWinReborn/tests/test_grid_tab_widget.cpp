@@ -66,6 +66,19 @@ private slots:
         QVERIFY(QFile::exists(path));
     }
 
+    void exportLoadedGridToGeoTiffWritesRealFile() {
+        Project project;
+        GridTabWidget widget(&project);
+        QVERIFY(widget.loadGrid("fixtures/MODEL.GRD"));
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath("out.tif");
+
+        QVERIFY(widget.exportLoadedGridToImage(path));
+        QVERIFY(QFile::exists(path));
+    }
+
     void exportModelGridToImageWithoutModelFails() {
         Project project;
         GridTabWidget widget(&project);

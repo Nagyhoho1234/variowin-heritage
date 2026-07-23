@@ -2,6 +2,7 @@
 #include "Project.hpp"
 
 #include "vw/geometry/polygon_declustering.hpp"
+#include "vw/io/gdal/vector_reader.hpp"
 #include "vw/io/legacy/geoeas_reader.hpp"
 
 Project::Project(QObject* parent) : QObject(parent) {}
@@ -29,6 +30,48 @@ bool Project::loadGeoEas(const QString& path, int xColumn, int yColumn, int valu
     }
 
     dataset_ = vw::Dataset({table.variableNames[static_cast<std::size_t>(valueColumn)]}, points);
+    declusterResult_.reset();
+    variogram_.reset();
+
+    emit datasetChanged();
+    emit declusterChanged();
+    emit variogramChanged();
+    return true;
+}
+
+bool Project::loadVectorFile(const QString& path, QString* errorMessage) {
+    vw::io::gdal::VectorTable table;
+    try {
+        table = vw::io::gdal::readVectorPoints(path.toStdString());
+    } catch (const std::exception& e) {
+        if (errorMessage) {
+            *errorMessage = QString::fromStdString(e.what());
+        }
+        return false;
+    }
+
+    if (table.points.empty() || table.points[0].attributes.empty()) {
+        if (errorMessage) {
+            *errorMessage = "No usable attribute field found to use as the value column.";
+        }
+        return false;
+    }
+
+    const std::string valueFieldName = table.points[0].attributes[0].first;
+    std::vector<vw::DataPoint> points;
+    points.reserve(table.points.size());
+    for (const auto& p : table.points) {
+        double value = 0.0;
+        for (const auto& [name, v] : p.attributes) {
+            if (name == valueFieldName) {
+                value = v;
+                break;
+            }
+        }
+        points.push_back(vw::DataPoint{p.x, p.y, {value}, 1.0});
+    }
+
+    dataset_ = vw::Dataset({valueFieldName}, points);
     declusterResult_.reset();
     variogram_.reset();
 

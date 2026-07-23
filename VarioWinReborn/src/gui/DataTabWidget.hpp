@@ -27,6 +27,7 @@ public slots:
 
 private slots:
     void browseForFile();
+    void browseAndLoadVectorFile();
 
 private:
     void refreshTable();
@@ -35,6 +36,7 @@ private:
     QString pendingFilePath_;
 
     QPushButton* browseButton_;
+    QPushButton* loadVectorButton_;
     QLabel* statusLabel_;
     QComboBox* xColumnCombo_;
     QComboBox* yColumnCombo_;

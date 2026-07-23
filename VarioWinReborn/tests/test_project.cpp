@@ -134,6 +134,25 @@ private slots:
         QCOMPARE(names[0], QString("sample"));
     }
 
+    void loadVectorFileLoadsCsvPoints() {
+        Project project;
+        const bool ok = project.loadVectorFile("fixtures/points.csv");
+        QVERIFY(ok);
+        QVERIFY(project.hasDataset());
+        QCOMPARE(project.dataset()->pointCount(), std::size_t(4));
+        // The loaded variable must be "value", not the X coordinate --
+        // regression coverage for the KEEP_GEOM_COLUMNS bug caught in review.
+        QCOMPARE(QString::fromStdString(project.dataset()->variableNames()[0]), QString("value"));
+        QVERIFY(qAbs(project.dataset()->points()[0].values[0] - 10.5) < 1e-9);
+    }
+
+    void loadVectorFileFailsGracefullyOnBadPath() {
+        Project project;
+        QString error;
+        QVERIFY(!project.loadVectorFile("fixtures/DOES_NOT_EXIST.csv", &error));
+        QVERIFY(!error.isEmpty());
+    }
+
     void startsWithNoModel() {
         Project project;
         QVERIFY(!project.hasModel());

@@ -229,3 +229,11 @@ add_test(NAME GdalVectorReaderTest COMMAND test_gdal_vector_reader
 if(WIN32)
     set_tests_properties(GdalVectorReaderTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
 endif()
+
+add_executable(test_gdal_raster_io test_gdal_raster_io.cpp)
+target_link_libraries(test_gdal_raster_io PRIVATE vw_io_gdal Qt6::Test)
+add_test(NAME GdalRasterIOTest COMMAND test_gdal_raster_io)
+
+if(WIN32)
+    set_tests_properties(GdalRasterIOTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
+endif()

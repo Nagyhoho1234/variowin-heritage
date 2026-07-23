@@ -66,6 +66,7 @@ private:
 DataTabWidget::DataTabWidget(Project* project, QWidget* parent)
     : QWidget(parent), project_(project) {
     browseButton_ = new QPushButton("Browse...", this);
+    loadVectorButton_ = new QPushButton("Load Vector File (SHP/GeoPackage/CSV)...", this);
     statusLabel_ = new QLabel("No file loaded.", this);
 
     xColumnCombo_ = new QComboBox(this);
@@ -130,6 +131,7 @@ DataTabWidget::DataTabWidget(Project* project, QWidget* parent)
 
     auto* layout = new QVBoxLayout(this);
     layout->addWidget(browseButton_);
+    layout->addWidget(loadVectorButton_);
     layout->addWidget(statusLabel_);
     layout->addLayout(columnForm);
     layout->addWidget(confirmButton_);
@@ -137,6 +139,8 @@ DataTabWidget::DataTabWidget(Project* project, QWidget* parent)
     layout->addWidget(declusterGroup);
 
     connect(browseButton_, &QPushButton::clicked, this, &DataTabWidget::browseForFile);
+    connect(loadVectorButton_, &QPushButton::clicked, this,
+            &DataTabWidget::browseAndLoadVectorFile);
     connect(confirmButton_, &QPushButton::clicked, this, &DataTabWidget::confirmLoad);
     connect(declusterButton_, &QPushButton::clicked, this, &DataTabWidget::runDeclustering);
     connect(declusterMethodCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
@@ -189,6 +193,25 @@ void DataTabWidget::confirmLoad() {
 
     statusLabel_->setText("Loaded " + QString::number(project_->dataset()->pointCount()) +
                            " points from " + pendingFilePath_);
+    refreshTable();
+}
+
+void DataTabWidget::browseAndLoadVectorFile() {
+    const QString path = QFileDialog::getOpenFileName(this, "Load Vector File", {},
+                                                        "Vector files (*.shp *.gpkg *.csv)");
+    if (path.isEmpty()) {
+        return;
+    }
+
+    QString error;
+    const bool ok = project_->loadVectorFile(path, &error);
+    if (!ok) {
+        statusLabel_->setText("Load failed: " + error);
+        return;
+    }
+
+    statusLabel_->setText("Loaded " + QString::number(project_->dataset()->pointCount()) +
+                           " points from " + path);
     refreshTable();
 }
 
