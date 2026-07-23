@@ -30,6 +30,14 @@ bool Project::loadGeoEas(const QString& path, int xColumn, int yColumn, int valu
     }
 
     dataset_ = vw::Dataset({table.variableNames[static_cast<std::size_t>(valueColumn)]}, points);
+    datasetSourceKind_ = DatasetSourceKind::GeoEas;
+    datasetSourcePath_ = path;
+    geoEasXColumn_ = xColumn;
+    geoEasYColumn_ = yColumn;
+    geoEasValueColumn_ = valueColumn;
+    declusterMethod_ = DeclusterMethod::None;
+    lastCellDeclusterParams_.reset();
+    lastComputeParams_.reset();
     declusterResult_.reset();
     variogram_.reset();
 
@@ -89,6 +97,11 @@ bool Project::loadVectorFile(const QString& path, QString* errorMessage) {
     }
 
     dataset_ = vw::Dataset({valueFieldName}, points);
+    datasetSourceKind_ = DatasetSourceKind::Vector;
+    datasetSourcePath_ = path;
+    declusterMethod_ = DeclusterMethod::None;
+    lastCellDeclusterParams_.reset();
+    lastComputeParams_.reset();
     declusterResult_.reset();
     variogram_.reset();
 
@@ -106,6 +119,9 @@ bool Project::declusterCell(const vw::geometry::CellDeclusterParams& params) {
     auto result = vw::geometry::declusterCell(*dataset_, 0, params);
     dataset_->setWeights(result.weights);
     declusterResult_ = std::move(result);
+    declusterMethod_ = DeclusterMethod::Cell;
+    lastCellDeclusterParams_ = params;
+    lastComputeParams_.reset();
     variogram_.reset();
 
     emit datasetChanged();
@@ -128,6 +144,9 @@ bool Project::declusterPolygon() {
 
     dataset_->setWeights(weights);
     declusterResult_.reset(); // cell-specific result is now stale/inapplicable
+    declusterMethod_ = DeclusterMethod::Polygonal;
+    lastCellDeclusterParams_.reset();
+    lastComputeParams_.reset();
     variogram_.reset();
 
     emit datasetChanged();
@@ -142,6 +161,7 @@ bool Project::computeVariogram(const vw::variogram::ComputeParams& params) {
     }
 
     variogram_ = vw::variogram::computeExperimentalVariogram(*dataset_, 0, params);
+    lastComputeParams_ = params;
     emit variogramChanged();
     return true;
 }

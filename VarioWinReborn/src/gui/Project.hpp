@@ -18,6 +18,18 @@ class Project : public QObject {
 public:
     explicit Project(QObject* parent = nullptr);
 
+    // Which loader most recently populated the dataset, and enough of the
+    // load recipe to replay it -- used by saveToFile()/loadFromFile() to
+    // reconstruct a session without persisting the dataset itself.
+    enum class DatasetSourceKind { None, GeoEas, Vector };
+
+    // Which declustering method (if any) was most recently applied
+    // successfully. Cell declustering's input parameters are recorded too
+    // (CellDeclusterResult only keeps the *output* weights/curve, not the
+    // parameters that produced them); polygonal declustering has no tunable
+    // parameters to record.
+    enum class DeclusterMethod { None, Cell, Polygonal };
+
     // xColumn/yColumn/valueColumn are 0-based indices into the loaded file's
     // variable list. Returns false (and fills errorMessage if non-null) on
     // failure; on success, replaces any existing dataset and clears any
@@ -68,6 +80,24 @@ public:
     bool hasModel() const { return model_.has_value(); }
     const vw::VariogramModel* model() const { return model_ ? &*model_ : nullptr; }
 
+    DatasetSourceKind datasetSourceKind() const { return datasetSourceKind_; }
+    QString datasetSourcePath() const { return datasetSourcePath_; }
+    // Only meaningful when datasetSourceKind() == GeoEas.
+    int geoEasXColumn() const { return geoEasXColumn_; }
+    int geoEasYColumn() const { return geoEasYColumn_; }
+    int geoEasValueColumn() const { return geoEasValueColumn_; }
+
+    DeclusterMethod declusterMethod() const { return declusterMethod_; }
+    // Returns nullptr unless declusterMethod() == Cell.
+    const vw::geometry::CellDeclusterParams* lastCellDeclusterParams() const {
+        return lastCellDeclusterParams_ ? &*lastCellDeclusterParams_ : nullptr;
+    }
+
+    // Returns nullptr if no variogram has been computed yet.
+    const vw::variogram::ComputeParams* lastComputeParams() const {
+        return lastComputeParams_ ? &*lastComputeParams_ : nullptr;
+    }
+
 signals:
     void datasetChanged();
     void declusterChanged();
@@ -79,6 +109,17 @@ private:
     std::optional<vw::geometry::CellDeclusterResult> declusterResult_;
     std::optional<vw::ExperimentalVariogram> variogram_;
     std::optional<vw::VariogramModel> model_;
+
+    DatasetSourceKind datasetSourceKind_ = DatasetSourceKind::None;
+    QString datasetSourcePath_;
+    int geoEasXColumn_ = 0;
+    int geoEasYColumn_ = 0;
+    int geoEasValueColumn_ = 0;
+
+    DeclusterMethod declusterMethod_ = DeclusterMethod::None;
+    std::optional<vw::geometry::CellDeclusterParams> lastCellDeclusterParams_;
+
+    std::optional<vw::variogram::ComputeParams> lastComputeParams_;
 };
 
 // Reads just the title/variable-name header of a GeoEAS file, without loading

@@ -172,6 +172,89 @@ private slots:
         QCOMPARE(project.model()->structures().size(), std::size_t(1));
         QCOMPARE(spy.count(), 1);
     }
+
+    void tracksGeoEasSourceRecipeAfterLoad() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+
+        QCOMPARE(project.datasetSourceKind(), Project::DatasetSourceKind::GeoEas);
+        QCOMPARE(project.datasetSourcePath(), QString("fixtures/GOSSAN.DAT"));
+        QCOMPARE(project.geoEasXColumn(), 1);
+        QCOMPARE(project.geoEasYColumn(), 2);
+        QCOMPARE(project.geoEasValueColumn(), 5);
+    }
+
+    void tracksVectorSourceRecipeAfterLoad() {
+        Project project;
+        QVERIFY(project.loadVectorFile("fixtures/points.csv"));
+
+        QCOMPARE(project.datasetSourceKind(), Project::DatasetSourceKind::Vector);
+        QCOMPARE(project.datasetSourcePath(), QString("fixtures/points.csv"));
+    }
+
+    void tracksCellDeclusterRecipeAfterDecluster() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+
+        vw::geometry::CellDeclusterParams params;
+        params.numCellSizes = 3;
+        params.minCellSize = 50.0;
+        params.maxCellSize = 500.0;
+        params.numOffsets = 2;
+        QVERIFY(project.declusterCell(params));
+
+        QCOMPARE(project.declusterMethod(), Project::DeclusterMethod::Cell);
+        const auto* recorded = project.lastCellDeclusterParams();
+        QVERIFY(recorded != nullptr);
+        QCOMPARE(recorded->numCellSizes, 3);
+        QCOMPARE(recorded->minCellSize, 50.0);
+        QCOMPARE(recorded->maxCellSize, 500.0);
+        QCOMPARE(recorded->numOffsets, 2);
+    }
+
+    void tracksPolygonalDeclusterRecipeAfterDecluster() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        QVERIFY(project.declusterPolygon());
+
+        QCOMPARE(project.declusterMethod(), Project::DeclusterMethod::Polygonal);
+        QVERIFY(project.lastCellDeclusterParams() == nullptr);
+    }
+
+    void tracksComputeParamsAfterVariogramCompute() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+
+        vw::variogram::ComputeParams params;
+        params.lagSpacing = 300.0;
+        params.numLags = 5;
+        params.directions = {vw::variogram::DirectionalParams{0.0, 22.5}};
+        QVERIFY(project.computeVariogram(params));
+
+        const auto* recorded = project.lastComputeParams();
+        QVERIFY(recorded != nullptr);
+        QCOMPARE(recorded->lagSpacing, 300.0);
+        QCOMPARE(recorded->numLags, 5);
+        QCOMPARE(recorded->directions.size(), std::size_t(1));
+        QCOMPARE(recorded->directions[0].directionDeg, 0.0);
+    }
+
+    void reloadingDatasetResetsRecipeState() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        QVERIFY(project.declusterPolygon());
+        vw::variogram::ComputeParams params;
+        params.lagSpacing = 300.0;
+        params.numLags = 5;
+        params.directions = {vw::variogram::DirectionalParams{0.0, 22.5}};
+        QVERIFY(project.computeVariogram(params));
+
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 6)); // reload, different value column
+
+        QCOMPARE(project.declusterMethod(), Project::DeclusterMethod::None);
+        QVERIFY(project.lastCellDeclusterParams() == nullptr);
+        QVERIFY(project.lastComputeParams() == nullptr);
+    }
 };
 
 QTEST_MAIN(TestProject)
