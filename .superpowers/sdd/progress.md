@@ -254,3 +254,5 @@ Fable review: NO-GO -> fixed (test string-containment bug that would false-fail 
 code; missing #include <cmath>) -> geometric anisotropy math independently hand-verified correct
 (matches GSLIB's standard construction), isotropic-equivalence proven algebraically
 Execution mode: sequential (2 tasks), verified on BOTH Windows and Linux per task
+- Task 1: complete (commit 276a3cf, evaluate(dx,dy)). All hand-computed values matched on first
+  attempt. 26/26 passing on both platforms.
