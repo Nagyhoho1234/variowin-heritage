@@ -221,6 +221,14 @@ if(WIN32)
     set_tests_properties(OrdinaryKrigingTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
 endif()
 
+add_executable(test_cross_validation test_cross_validation.cpp)
+target_link_libraries(test_cross_validation PRIVATE vw_model Qt6::Test)
+add_test(NAME CrossValidationTest COMMAND test_cross_validation)
+
+if(WIN32)
+    set_tests_properties(CrossValidationTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
+endif()
+
 add_executable(test_gdal_smoke test_gdal_smoke.cpp)
 target_link_libraries(test_gdal_smoke PRIVATE GDAL::GDAL Qt6::Test)
 add_test(NAME GdalSmokeTest COMMAND test_gdal_smoke)
