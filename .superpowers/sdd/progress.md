@@ -238,3 +238,11 @@ Execution mode: sequential (3 tasks), verified on BOTH Windows and Linux per tas
   suite 26/26 passing on BOTH Windows and Linux.
 
 ## Plan 10 status: COMPLETE. 10 plans delivered this session total.
+
+## Final review (Opus) for Plan 10: Approve with warnings. Independently reimplemented the LM
+## optimizer to verify Task 3's test-fix reasoning -- confirmed the exponent-bound fix itself is
+## correct (recovers to machine precision from a good start), but found the "stationary point"
+## characterization was wrong (actual mechanism: ill-conditioned stall, large gradient) and
+## surfaced a real pre-existing false-convergence gap. Comment corrected, regression guard
+## added, ledger updated to reflect the precise diagnosis. Commit 08b36e9, 26/26 verified on
+## both platforms.
