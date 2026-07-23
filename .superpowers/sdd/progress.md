@@ -472,3 +472,46 @@ Execution mode: strictly sequential (3 tasks: Task1 OK solver blocks Task2 LOOCV
 ## grounded in a from-scratch ordinary-kriging solver this codebase didn't have before. Follow-up
 ## debt logged above, not blocking: LOOCV's per-point solves could run in parallel for a real
 ## speedup; a couple of perf/style/latent-edge-case items.
+
+## Process note (2026-07-23): after Plan 13 merged, user pointed out that "parallel
+## implementation" hadn't actually been happening -- Data Transforms (Plan 14) design was
+## approved but never started while LOOCV ran to completion alone. Corrected: Plan 14 (Data
+## Transforms) and Plan 15 (Multi-Direction Anisotropic Auto-Fit, the natural Plan-11 follow-on)
+## now both run in their own worktrees (feature/data-transforms, feature/anisotropic-autofit)
+## concurrently with each other, going forward multiple plans should be kept in flight rather
+## than one at a time whenever they're independent.
+
+# Plan 14: Data Transforms (Log / Normal-Score) — Progress Ledger
+
+Plan: docs/superpowers/plans/2026-07-23-variowin-reborn-data-transforms.md
+Design: docs/superpowers/specs/2026-07-23-variowin-reborn-data-transforms-design.md
+Worktree: C:\claude-variowin-transforms-wt (branch feature/data-transforms, created at 93d86f3)
+Normal-score: weighted Hazen plotting position using declustering weight when present
+(p_i=(cumWeight-0.5*w_i)/totalWeight -> Phi^-1(p_i) via Acklam's approximation, matches GSLIB's
+nscore.f), ties averaged into one shared plotting position, reduces exactly to classic unweighted
+(rank-0.5)/n when all weights are 1.0. Log: ln(value+shift), hard guard on value+shift<=0.
+Forward-only (no back-transform consumer exists yet -- confirmed via reading the GSLIB exporter,
+which only ever emits fitted model parameters, never raw/estimated point values).
+Execution mode: strictly sequential (3 tasks: Task1 core math blocks Task2 Project wiring blocks
+Task3 GUI)
+- Task 1: complete (commit 513c177, applyLogTransform/applyNormalScoreTransform, new
+  DataTransformTest ctest target). Note: brief's stated expected final count (27) was stale --
+  this worktree branched AFTER Plan 13/LOOCV merged its own 2 new tests into master, so the true
+  starting count was 28, making 29 correct; implementer caught and correctly handled this rather
+  than blindly chasing the stale number. Review: Spec byte-for-byte compliant, Task quality
+  approved. Reviewer independently re-derived the weighted-Hazen-reduces-to-classic-unweighted
+  claim algebraically (confirmed true), hand-traced the tie-averaging test case and the weighted
+  test case against the code, and cross-checked Acklam's coefficients against the published
+  algorithm. 2 Warnings found (should-fix before Task 2 consumes this API): (1)
+  applyNormalScoreTransform's documented weights.size()==values.size() precondition was never
+  enforced, an out-of-bounds UB risk on mismatch; (2) non-positive weights could silently drive
+  the Hazen plotting position to NaN/Inf via inverseNormalCdf instead of failing cleanly. Fixed
+  in commit db18a30 (both cases now throw std::invalid_argument before any indexing/computation
+  that could misbehave, matching applyLogTransform's existing exception style). Re-review:
+  confirmed both guards correctly placed and unconditional; found one of the two new regression
+  tests (normalScoreTransformThrowsOnNonPositiveWeight) used an input that wouldn't actually have
+  triggered NaN/Inf pre-fix (a test-fidelity nit, not a production defect -- the guard itself is
+  unconditional and correctly blocks every non-positive weight regardless of position) --
+  recommended replacing the test input with an all-zero-weights or zero-weight-first case;
+  carried forward as Minor debt for final-review triage rather than spending another round-trip
+  on a one-line test-data fix. Independently rebuilt and reran ctest on both platforms: 29/29.
