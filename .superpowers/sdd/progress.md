@@ -200,3 +200,10 @@ Execution mode: sequential (3 tasks), verified on BOTH Windows and Linux per tas
 ## a real prerequisite not yet built), noted as a separate future plan, not part of "do all"'s
 ## original 5-item list which was: auto-fit, experimental surface, packaging, polygonal
 ## declustering, GDAL I/O -- all done except packaging.
+
+# Plan 10: Bug Fixes (whole-codebase review) — Progress Ledger
+
+Plan: docs/superpowers/plans/2026-07-23-variowin-reborn-bugfixes.md
+Fable review: GO -- all three fixes verified against real code, numerics (logistic transform
+for Power exponent) independently confirmed correct
+Execution mode: sequential (3 tasks), verified on BOTH Windows and Linux per task
