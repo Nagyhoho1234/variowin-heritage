@@ -259,3 +259,30 @@ Execution mode: sequential (2 tasks), verified on BOTH Windows and Linux per tas
 - Task 2: complete (commit b43e4c4, anisotropy controls + multi-direction overlay). Plan 11
   (Anisotropic Model Fitting) fully complete. Clean-rebuild suite 26/26 passing on BOTH Windows
   and Linux.
+- Final review (Opus): Approve, no critical/high issues. Warning: rasterizeModelToGrid still
+  called the OLD isotropic evaluate(lag), so Grid Display's "Modeled Surface" panel would
+  silently render a circular surface for a genuinely anisotropic model (newly reachable by a
+  user only as of this plan). Fixed in commit 3af83ec: rasterizeModelToGrid now calls the
+  anisotropic evaluate(dx,dy) overload using the per-cell x/y offsets it already computes --
+  proven a safe drop-in since it algebraically reduces to the old isotropic result whenever
+  rangeMajor==rangeMinor, so all pre-existing isotropic tests (Plans 4/7) kept their original
+  expected values unchanged. New regression test added
+  (anisotropicModelProducesNonCircularSurface, sill=8/rangeMajor=100/rangeMinor=50/angle=0):
+  East@50=6.5 vs North@50=9.0, proving the ellipse is actually applied. Also updated the
+  grid_rasterize.hpp doc comment to drop the now-stale "circular, not elliptical" claim. Minor,
+  non-blocking suggestions noted but not actioned: no legend in LineChartWidget for
+  multi-direction overlays, color palette repeats every 3 with 4+ directions, duplicated pi
+  literal between variogram_model.cpp/ModelTabWidget.cpp, angleSpin's 0-360 range is redundant
+  given 180-degree periodicity. Verified 26/26 on BOTH Windows and Linux from clean rebuilds.
+
+## Plan 11 status: COMPLETE. 11 plans delivered this session total.
+
+## "Do all" checklist: auto-fit, experimental surface, polygonal declustering, GDAL I/O,
+## anisotropic fitting all DONE. Packaging (Windows + Linux, GEOS/GDAL bundled in both) remains
+## the last item, explicitly deferred to the very end per user instruction.
+
+## Process note (2026-07-23): user flagged that inline main-thread work (e.g. reading large
+## source files directly rather than dispatching subagents) risks context compaction / loss of
+## session continuity. Going forward, prefer dispatching subagents (per subagent-driven-
+## development) for implementation, verification, and even routine file inspection, keeping the
+## main thread to orchestration + ledger bookkeeping only.
