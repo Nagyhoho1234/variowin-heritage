@@ -39,6 +39,46 @@ private slots:
         Dataset ds({"v"}, {{0, 0, {1.0}, 1.0}});
         QVERIFY_THROWS_EXCEPTION(std::invalid_argument, ds.setWeights({0.5, 1.5}));
     }
+
+    void is3DFalseByDefault() {
+        Dataset ds({"v"}, {{0.0, 0.0, {1.0}, 1.0}});
+        QVERIFY(!ds.is3D());
+    }
+
+    void is3DFalseForEmptyDataset() {
+        Dataset ds;
+        QVERIFY(!ds.is3D());
+    }
+
+    void is3DTrueWhenEveryPointHasZ() {
+        std::vector<DataPoint> pts{
+            {0.0, 0.0, {1.0}, 1.0, 5.0},
+            {10.0, 5.0, {2.0}, 1.0, -3.0},
+        };
+        Dataset ds({"v"}, pts);
+        QVERIFY(ds.is3D());
+        QCOMPARE(ds.points()[0].z.value(), 5.0);
+        QCOMPARE(ds.points()[1].z.value(), -3.0);
+    }
+
+    void constructorThrowsOnMixedDimensionality() {
+        std::vector<DataPoint> pts{
+            {0.0, 0.0, {1.0}, 1.0, 5.0}, // has z
+            {10.0, 5.0, {2.0}, 1.0},     // no z
+        };
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, Dataset({"v"}, pts));
+    }
+
+    void constructorThrowsOnMixedDimensionalityRegardlessOfOrder() {
+        // Same as above but with the 2D point FIRST -- proves the check
+        // isn't accidentally only comparing against the first point in a way
+        // that only catches one ordering.
+        std::vector<DataPoint> pts{
+            {0.0, 0.0, {1.0}, 1.0},     // no z
+            {10.0, 5.0, {2.0}, 1.0, 5.0}, // has z
+        };
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, Dataset({"v"}, pts));
+    }
 };
 
 QTEST_APPLESS_MAIN(TestDataset)
