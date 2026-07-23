@@ -303,3 +303,19 @@ Execution mode: strictly sequential (3 tasks, shared files: Task1 blocks Task2 b
   default-state test, no vector-reload symmetry test, partial CellDeclusterParams field
   coverage), none affecting Task 2. 26/26 passing on BOTH Windows and Linux (verified from
   on-disk LastTest.log, not just implementer's report).
+- Task 2: complete (commit ca42b91, Project::saveToFile/loadFromFile -- .vwproj JSON via
+  QJsonDocument, load replays the recipe through Project's own public mutators in dataset ->
+  decluster -> variogram -> model order, missing/moved source file and malformed JSON both fail
+  gracefully with errorMessage out-param, no partial mutation). Review: Spec fully compliant,
+  Task quality approved, no Critical/Important issues -- reviewer independently re-ran ctest on
+  both platforms (26/26 confirmed, not just trusted from report) and traced every recipe field
+  round-trip plus several malformed-JSON edge cases by hand. 4 Minor findings for final-review
+  triage: (1) formatVersion-mismatch/unknown-loader/unknown-structure-type branches implemented
+  correctly but have zero direct test coverage; (2) loadFromFile is ~140 lines, over this
+  project's own >50-line guideline, candidate for a replayDataset/replayDecluster/
+  replayVariogram/replayModel split; (3) modelTypeFromString silently accepts "nugget" as a
+  structure-type string despite the adjacent comment saying Nugget isn't expected there (harmless
+  -- evaluateStructure returns 0.0 for it -- but a validation nicety gap); (4) a wrongly-typed
+  "dataset" JSON value degrades to a less-specific "file not found at \"\"" message rather than a
+  "malformed dataset section" message. None blocking, none affecting Task 3's interface
+  (saveToFile/loadFromFile signatures confirmed exact match to what Task 3 needs).
