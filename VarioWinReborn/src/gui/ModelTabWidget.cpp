@@ -83,6 +83,7 @@ ModelTabWidget::ModelTabWidget(Project* project, QWidget* parent)
         "3+ directions are configured and an anisotropic fit would otherwise be used.");
     crossValidateButton_ = new QPushButton("Cross-Validate", this);
     statusLabel_ = new QLabel(this);
+    statusLabel_->setObjectName("statusLabel");
 
     chart_ = new LineChartWidget(this);
     chart_->setObjectName("modelChart");
@@ -417,10 +418,16 @@ bool ModelTabWidget::runAutoFit() {
         // their existing valueChanged connections, so the chart/fit-score
         // table refresh automatically -- no explicit call needed.
 
+        const QString convergenceWordAniso =
+            result.converged
+                ? "converged"
+                : (result.stalled
+                       ? "stalled (ill-conditioned fit -- try different initial values)"
+                       : "stopped");
         statusLabel_->setText(
             QString("Auto-fit (anisotropic, %1 directions) %2 (cost %3, %4 iterations).")
                 .arg(usableDirections)
-                .arg(result.converged ? "converged" : "stopped")
+                .arg(convergenceWordAniso)
                 .arg(result.finalCost)
                 .arg(result.iterations));
         QApplication::restoreOverrideCursor();
@@ -483,10 +490,15 @@ bool ModelTabWidget::runAutoFit() {
         }
     }
 
+    const QString convergenceWord =
+        result.converged
+            ? "converged"
+            : (result.stalled ? "stalled (ill-conditioned fit -- try different initial values)"
+                               : "stopped");
     statusLabel_->setText(
         QString("Auto-fit%1 %2 (cost %3, %4 iterations).")
             .arg(isotropicOnlyCheckBox_->isChecked() ? " (isotropic, forced)" : "")
-            .arg(result.converged ? "converged" : "stopped")
+            .arg(convergenceWord)
             .arg(result.finalCost)
             .arg(result.iterations));
     QApplication::restoreOverrideCursor();

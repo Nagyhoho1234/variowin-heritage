@@ -26,9 +26,30 @@ struct AutoFitParams {
 struct AutoFitResult {
     vw::VariogramModel model;
     double finalCost = 0.0; // weighted sum-of-squared-residuals / 2 at the final iterate
+    double finalGradientNorm = 0.0; // L2 norm of the Gauss-Newton gradient (J^T * r) at the
+                                     // most recently evaluated iterate. Near-zero at a genuine
+                                     // local minimum (first-order optimality condition) even
+                                     // when finalCost itself is not zero (e.g. noisy real data).
+                                     // See auto_fit.cpp's kGradientRelativeTolerance and the
+                                     // design doc (docs/superpowers/specs/
+                                     // 2026-07-23-variowin-reborn-convergence-fix-design.md) for
+                                     // how this feeds into converged/stalled below.
     int iterations = 0;
-    bool converged = false; // false just means "ran to maxIterations without a tiny final step",
-                             // not that the result is unusable -- callers can use model regardless
+    bool converged = false; // true only when BOTH the cost-improvement criterion AND the
+                             // gradient-norm criterion are satisfied at the same accepted step --
+                             // a genuine local-minimum stop, not merely "cost stopped improving"
+                             // (see stalled below). false means either "ran to maxIterations
+                             // while still genuinely improving" or "stalled" -- check `stalled`
+                             // to tell those apart.
+    bool stalled = false;   // true when the cost-improvement criterion triggered a stop but the
+                             // gradient-norm criterion did NOT -- the LM step sizes vanished due
+                             // to normal-equations ill-conditioning (e.g. sill/exponent
+                             // collinearity for a Power structure), not because the optimizer
+                             // reached an actual stationary point. This is the previously
+                             // undetectable "false convergence" failure mode documented in
+                             // .superpowers/sdd/progress.md (Plan 8/10/15). converged and stalled
+                             // are mutually exclusive; both false means "ran to maxIterations
+                             // while still genuinely improving."
 };
 
 // Fits nugget + each structure's (sill, range) via Levenberg-Marquardt, all

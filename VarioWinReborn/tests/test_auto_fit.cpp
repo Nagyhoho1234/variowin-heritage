@@ -199,6 +199,113 @@ private slots:
         QVERIFY(result.finalCost < 1e-6);
     }
 
+    void reportsGenuineConvergenceNotJustStalled() {
+        // Same setup as recoversKnownSingleStructureParameters above -- already
+        // known to converge to machine precision from a moderately-wrong seed.
+        // A genuine local minimum must satisfy BOTH the cost-improvement AND
+        // the gradient-norm criteria: converged == true, stalled == false.
+        VariogramModel trueModel;
+        trueModel.setNugget(2.0);
+        trueModel.addStructure(NestedStructure{ModelType::Spherical, 8.0, 100.0, 100.0, 0.0});
+
+        auto synthetic = syntheticFrom(trueModel, 10, 20.0);
+
+        AutoFitParams params;
+        params.initialNugget = 0.5;
+        params.structures.push_back({ModelType::Spherical, 3.0, 50.0});
+        params.maxIterations = 200;
+
+        auto result = autoFitUnivariate(synthetic, params);
+
+        QVERIFY(result.finalCost < 1e-6);
+        QVERIFY(result.converged);
+        QVERIFY(!result.stalled);
+        QVERIFY(std::isfinite(result.finalGradientNorm));
+    }
+
+    void reportsStalledNotConvergedForIllConditionedPowerSeed() {
+        // The exact historically-diagnosed ill-conditioned stall (Plan 10's
+        // final review, see .superpowers/sdd/progress.md and the design doc
+        // docs/superpowers/specs/2026-07-23-variowin-reborn-convergence-fix-design.md):
+        // Power true model (sill=2.0, exponent=1.2), initial guess (sill=1.0,
+        // exponent=0.5) -- Plan 10's own original, pre-adjustment seed, on
+        // record as driving this LM implementation into a near-singular
+        // normal-equations matrix (sill/exponent collinearity on one decade
+        // of lags) with a large, non-vanishing gradient. Before this fix, this
+        // seed produced converged=true; the whole point of this plan is that
+        // it must now produce converged=false, stalled=true instead.
+        VariogramModel trueModel;
+        trueModel.addStructure(NestedStructure{ModelType::Power, 2.0, 1.2, 1.2, 0.0});
+
+        auto synthetic = syntheticFrom(trueModel, 10, 10.0);
+
+        AutoFitParams params;
+        params.structures.push_back({ModelType::Power, 1.0, 0.5}); // the diagnosed stall seed
+        params.maxIterations = 200;
+
+        auto result = autoFitUnivariate(synthetic, params);
+
+        // Sanity check this reproduces the documented "stuck, not converged"
+        // signature before asserting on the new fields: nowhere near
+        // noiseless-data machine precision.
+        QVERIFY(result.finalCost > 1e-3);
+        QVERIFY(!result.converged);
+        QVERIFY(result.stalled);
+    }
+
+    void reportsGenuineConvergenceNotJustStalledAnisotropic() {
+        // Same setup as recoversKnownAnisotropicParametersFromMultipleDirections
+        // above -- already known to converge cleanly.
+        VariogramModel trueModel;
+        trueModel.setNugget(1.5);
+        trueModel.addStructure(NestedStructure{ModelType::Spherical, 10.0, 120.0, 40.0, 37.0});
+
+        auto synthetic = syntheticMultiDirectionFrom(trueModel, {0.0, 45.0, 90.0, 135.0}, 10, 15.0);
+
+        AutoFitAnisotropicParams params;
+        params.initialNugget = 0.3;
+        params.structures.push_back({ModelType::Spherical, 4.0, 60.0, 60.0, 0.0});
+        params.maxIterations = 400;
+
+        auto result = autoFitAnisotropic(synthetic, params);
+
+        QVERIFY(result.finalCost < 1e-4);
+        QVERIFY(result.converged);
+        QVERIFY(!result.stalled);
+    }
+
+    void reportsStalledNotConvergedForIllConditionedPowerSeedAnisotropic() {
+        // The exact historically-diagnosed anisotropic stall from Plan 15's
+        // final review: same dataset as
+        // recoversAnisotropicAndPowerStructuresTogether above, but with the
+        // Power exponent seeded at its ORIGINAL (pre-Plan-15-fix) value of
+        // 1.0 -- that test's own comment documents this exact seed as
+        // "reproducibly stalled at a materially wrong, non-decreasing cost
+        // (~840, nowhere near noiseless-data machine precision)... a genuine
+        // ill-conditioned LM stall." Plan 15 worked around it by changing the
+        // TEST's seed to 0.9; this test deliberately uses the ORIGINAL
+        // stalling seed to prove the new fields correctly detect it.
+        VariogramModel trueModel;
+        trueModel.setNugget(0.5);
+        trueModel.addStructure(NestedStructure{ModelType::Spherical, 6.0, 90.0, 30.0, 60.0});
+        trueModel.addStructure(NestedStructure{ModelType::Power, 1.0, 0.8, 0.8, 0.0});
+
+        auto synthetic = syntheticMultiDirectionFrom(trueModel, {0.0, 60.0, 120.0}, 8, 12.0);
+
+        AutoFitAnisotropicParams params;
+        params.initialNugget = 0.1;
+        params.structures.push_back({ModelType::Spherical, 3.0, 50.0, 50.0, 10.0});
+        params.structures.push_back({ModelType::Power, 0.5, 1.0, 1.0, 0.0}); // the diagnosed
+                                                                               // stall seed
+        params.maxIterations = 400;
+
+        auto result = autoFitAnisotropic(synthetic, params);
+
+        QVERIFY(result.finalCost > 10.0); // documented ~840, nowhere near machine precision
+        QVERIFY(!result.converged);
+        QVERIFY(result.stalled);
+    }
+
     void powerModelDoesNotOverflowFromABadlyWrongInitialGuess() {
         // This is the exact bug scenario: a range-scale initial guess (100)
         // fed into what's actually the exponent slot for a Power structure.

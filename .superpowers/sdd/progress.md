@@ -805,3 +805,82 @@ Execution mode: single task
 
 ## Plan 17 status: COMPLETE. Polygonal declustering's non-rectangular-hull test gap is closed
 ## with genuine, independently-triple-checked ground truth, not just qualitative smoke tests.
+
+# Plan 18: LM Convergence Fix (Power-Model False-Convergence-Reporting Gap) — Progress Ledger
+
+Plan: docs/superpowers/plans/2026-07-23-variowin-reborn-convergence-fix.md
+Design: docs/superpowers/specs/2026-07-23-variowin-reborn-convergence-fix-design.md
+Worktree: C:\claude-variowin-convergence-wt (branch feature/convergence-fix, created at 77b97a6)
+Closes the false-convergence gap first flagged in Plan 8's final review and more precisely
+diagnosed by Plan 10's final review: autoFitUnivariate/autoFitAnisotropic set converged=true
+based only on cost-improvement shrinking, with no gradient-magnitude check, so an ill-
+conditioned LM stall (near-singular normal equations from parameter collinearity, e.g. Power
+model's sill/exponent collinearity) gets falsely reported as genuine convergence.
+Fix: add a gradient-norm criterion (||J^T*r||_2 relative to its value at iteration 0, threshold
+1e-6*initialGradientNorm+1e-10) alongside the existing cost-improvement criterion -- BOTH now
+required for converged=true. New bool stalled and double finalGradientNorm fields added.
+converged TIGHTENED directly (not a new parallel field) after user explicitly approved this,
+following design investigation that traced every in-repo consumer (2 sites, both cosmetic GUI
+text in ModelTabWidget.cpp, zero test assertions depend on it).
+Execution mode: strictly sequential (2 tasks: Task1 core LM fix blocks Task2 GUI status wiring)
+- Task 1: complete (commit fcd5462, gradient-norm criterion added to both autoFitUnivariate and
+  autoFitAnisotropic). All of the brief's design-only seeds/thresholds (kGradientRelativeTolerance
+  =1e-6, kGradientAbsoluteFloor=1e-10, both historically-documented Power-model stall seeds from
+  Plan 10/Plan 15) reproduced their intended behavior on the FIRST compiled run, no adjustment
+  needed. Full existing 29-test suite confirmed zero regressions on both platforms, not just
+  trusted algebraically. Review: Spec byte-for-byte compliant (verbatim match to brief). Task
+  quality approved. Reviewer independently confirmed the gradient L2-norm formula and the
+  reused-Jtr-at-zero-extra-cost claim, confirmed the iteration-0 baseline is captured exactly
+  once and never reset, confirmed the AND (not OR) logic via control-flow reading, confirmed
+  stalled/converged are provably mutually exclusive, and independently proved the behavior-
+  preservation claim both algebraically (the break condition is unchanged in effect) AND
+  empirically (all pre-existing exact-numeric-assertion tests still pass unchanged). Went
+  further than trusting the "worked on first try" claim: temporarily instrumented the actual
+  code with debug prints (fully reverted afterward, worktree confirmed clean) to print real
+  numeric values at the exact point the OLD code would have declared false convergence --
+  isotropic stall: gradNorm=1.77e6 vs threshold=5.30 (~5 orders of magnitude over, cost=1.38e5,
+  nowhere near zero); anisotropic stall: gradNorm=330 vs threshold=0.47 (~700x over, cost=840.06,
+  matching the brief's documented "~840" almost exactly) -- proving the fix tests something
+  real, not a borderline/accidental pass. Also independently confirmed the "every consumer is
+  cosmetic" premise via grep (2 sites in ModelTabWidget.cpp, zero test assertions on
+  converged/stalled anywhere). 1 Warning (not blocking): report doesn't show explicit evidence
+  of the TDD red step (tests failing to compile before the fields existed) -- not a correctness
+  problem given the independent instrumentation proof, just asserted rather than shown. 2 Minor
+  notes: AutoFitResult::converged's doc comment omits a pre-existing third edge case (all 30
+  lambda-increase attempts failing with neither converged nor stalled set) -- predates this
+  diff, not worsened by it; the 7-line stalled-classification block is duplicated verbatim
+  between the two optimizer functions, mirroring their pre-existing LM-loop duplication, a
+  natural candidate for a future shared-helper refactor. Independently rebuilt and reran ctest
+  on both platforms from scratch: 29/29, no new CMake target.
+- Task 2: complete (commit 79eec78, ModelTabWidget status message now branches on
+  converged/stalled/neither -- "converged", "stalled (ill-conditioned fit -- try different
+  initial values)", or "stopped" -- correctly avoiding the trap of mislabeling a normal
+  still-improving maxIterations case as "stalled"). Implementer found the brief's design-only
+  GOSSAN.DAT seed (nugget=0.0, sill=1.0e8) does NOT reproduce a stall -- it made the first LM
+  trial step so extreme all 30 trust-region backoff attempts got rejected before any step was
+  accepted (a different failure mode, "stopped" with iterations=0, not "stalled") -- traced root
+  cause, swept seed sills against the real compiled optimizer, found a robust stalled window of
+  roughly [0.5,4.5], chose sill=2.0 with comfortable margin, no assertions loosened. Review: Spec
+  compliant. Reviewer independently reproduced this exact seed investigation from scratch rather
+  than trusting the report -- temporarily instrumented the test file with a diagnostic sweep,
+  built and ran it, and got matching numbers digit-for-digit (sill 0.1-0.3 converges; 0.5-4.5
+  stalls with e.g. finalGradientNorm~173099 at sill=2.0; >=4.9 including the brief's original
+  1e8 hits neither state, all 30 backoff attempts rejected before any step accepted) -- fully
+  reverted afterward, worktree confirmed clean. Confirmed both consumer sites (isotropic and
+  anisotropic branches) get the identical correct three-way branch, confirmed the test asserts
+  on actual user-visible QLabel text (not just internal flags), and confirmed zero pre-existing
+  tests reference status-label text at all so the rewording cannot regress anything. Task quality
+  approved, no Critical/Important issues. 1 Minor: no dedicated GUI-level test for a stalled
+  ANISOTROPIC fit's status text specifically (only the isotropic path got the brief's one
+  required test; the ternary is a direct copy and Task 1 already unit-tests
+  converged/stalled correctness for autoFitAnisotropic in isolation, so risk is low). Reviewer
+  explicitly judged a separate final whole-branch review unwarranted -- Task 1's instrumented
+  core verification plus this task's independently-reproduced seed investigation and confirmed
+  zero-other-integration-points sweep together already cover the plan's full surface area.
+  Independently rebuilt and reran ctest on both platforms: 29/29.
+
+## Plan 18 status: COMPLETE. The LM auto-fit optimizer now correctly distinguishes a genuine
+## converged minimum from an ill-conditioned stall (previously misreported as converged, first
+## flagged in Plan 8, more precisely diagnosed in Plan 10, left as a known follow-up ever since)
+## -- both internally (a new stalled field, gradient-norm criterion) and in the GUI status text
+## a user actually sees.
