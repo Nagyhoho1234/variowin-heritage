@@ -170,6 +170,9 @@ void ModelTabWidget::refreshChart() {
         expSeries.name = "Experimental";
         expSeries.color = Qt::red;
         for (const auto& lag : lags) {
+            if (lag.pairCount == 0) {
+                continue;
+            }
             expSeries.points.push_back(QPointF(lag.meanDistance, lag.variogramValue));
             maxLag = std::max(maxLag, lag.meanDistance);
         }

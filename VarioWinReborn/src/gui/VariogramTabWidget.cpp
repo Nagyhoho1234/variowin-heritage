@@ -236,6 +236,9 @@ void VariogramTabWidget::compute() {
         s.name = QString("Direction %1").arg(direction.directionDeg);
         s.color = palette[static_cast<int>(i) % palette.size()];
         for (const auto& lag : direction.lags) {
+            if (lag.pairCount == 0) {
+                continue;
+            }
             s.points.push_back(QPointF(lag.meanDistance, measureValue(lag, measureIndex)));
         }
         series.push_back(s);

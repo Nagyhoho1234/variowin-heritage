@@ -207,6 +207,23 @@ private slots:
         QVERIFY(qAbs(sillSpinAfter->value() - sillBefore) > 0.01);
         QVERIFY(project.hasModel());
     }
+
+    void experimentalSeriesSkipsEmptyLagBins() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        vw::variogram::ComputeParams vparams;
+        vparams.lagSpacing = 300.0;
+        vparams.numLags = 50; // same over-large lag count as the Variogram-tab test
+        vparams.directions = {vw::variogram::DirectionalParams{0.0, 22.5}};
+        QVERIFY(project.computeVariogram(vparams));
+
+        ModelTabWidget widget(&project);
+        widget.addStructure();
+
+        auto* chart = widget.findChild<LineChartWidget*>("modelChart");
+        QCOMPARE(chart->series().size(), 2); // series[0]=Experimental, series[1]=Model
+        QVERIFY(chart->series()[0].points.size() < 50);
+    }
 };
 
 QTEST_MAIN(TestModelTabWidget)

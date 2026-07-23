@@ -93,6 +93,29 @@ private slots:
         const auto correlogramY = chart->series()[0].points[1].y();
         QVERIFY(qAbs(variogramY - correlogramY) > 1e-6); // different scales, must differ
     }
+
+    void chartSkipsEmptyLagBins() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+
+        VariogramTabWidget widget(&project);
+        widget.findChild<QDoubleSpinBox*>("lagSpacingSpin")->setValue(300.0);
+        // Deliberately far more lags than GOSSAN.DAT's extent supports, so
+        // several trailing bins are guaranteed empty (pairCount == 0).
+        widget.findChild<QSpinBox*>("numLagsSpin")->setValue(50);
+
+        widget.compute();
+
+        auto* chart = widget.findChild<LineChartWidget*>("variogramChart");
+        QCOMPARE(chart->series().size(), 1);
+        QVERIFY(chart->series()[0].points.size() < 50);
+
+        // The lag TABLE is unaffected by this fix -- it's still meant to show
+        // every requested lag, including empty ones, as a diagnostic (you can
+        // see "this bin got 0 pairs"). Only the chart plot must skip them.
+        auto* table = widget.findChild<QTableView*>("lagTableView");
+        QCOMPARE(table->model()->rowCount(), 50);
+    }
 };
 
 QTEST_MAIN(TestVariogramTabWidget)
