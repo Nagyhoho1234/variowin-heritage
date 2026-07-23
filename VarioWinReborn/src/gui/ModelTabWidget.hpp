@@ -33,6 +33,15 @@ public slots:
     // if there is no variogram yet or no structures to fit.
     bool runAutoFit();
 
+    // Repopulates the nugget/structure table from Project's current model --
+    // used after a project is loaded via MainWindow's "Open Project..."
+    // action, which calls Project::setModel indirectly via loadFromFile's
+    // replay, bypassing this widget's own addStructure()/rebuildModel() flow
+    // (ModelTabWidget listens to Project::variogramChanged to refresh its
+    // chart, but NOT to Project::modelChanged -- an externally-set model
+    // would otherwise never appear in the table).
+    void refreshFromProject();
+
 private slots:
     void browseAndExport();
     void refreshChart();

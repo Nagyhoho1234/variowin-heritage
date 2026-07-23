@@ -25,6 +25,13 @@ public slots:
     void confirmLoad();
     void runDeclustering();
 
+    // Repopulates the column pickers, table, and decluster controls from
+    // Project's current state -- used after a project is loaded via
+    // MainWindow's "Open Project..." action, which calls Project's loader
+    // methods directly rather than going through this widget's own
+    // openFile()/confirmLoad() flow.
+    void refreshFromProject();
+
 private slots:
     void browseForFile();
     void browseAndLoadVectorFile();

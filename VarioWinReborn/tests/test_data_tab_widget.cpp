@@ -8,6 +8,7 @@
 
 #include "DataTabWidget.hpp"
 #include "Project.hpp"
+#include "vw/geometry/cell_declustering.hpp"
 
 class TestDataTabWidget : public QObject {
     Q_OBJECT
@@ -84,6 +85,33 @@ private slots:
         // the effect (weights actually changed) rather than that struct.
         QVERIFY(project.dataset()->points()[0].weight != 1.0 ||
                 project.dataset()->points()[1].weight != 1.0);
+    }
+
+    void refreshFromProjectPopulatesColumnsTableAndDeclusterControls() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        vw::geometry::CellDeclusterParams params;
+        params.numCellSizes = 3;
+        params.minCellSize = 50.0;
+        params.maxCellSize = 500.0;
+        params.numOffsets = 2;
+        QVERIFY(project.declusterCell(params));
+
+        DataTabWidget widget(&project);
+        widget.refreshFromProject();
+
+        auto* xCombo = widget.findChild<QComboBox*>("xColumnCombo");
+        QCOMPARE(xCombo->currentIndex(), 1);
+        auto* valueCombo = widget.findChild<QComboBox*>("valueColumnCombo");
+        QCOMPARE(valueCombo->currentIndex(), 5);
+
+        auto* table = widget.findChild<QTableView*>("dataTableView");
+        QCOMPARE(table->model()->rowCount(), 546);
+
+        auto* methodCombo = widget.findChild<QComboBox*>("declusterMethodCombo");
+        QCOMPARE(methodCombo->currentIndex(), 0); // Cell
+        QCOMPARE(widget.findChild<QSpinBox*>("numCellSizesSpin")->value(), 3);
+        QCOMPARE(widget.findChild<QDoubleSpinBox*>("minCellSizeSpin")->value(), 50.0);
     }
 };
 

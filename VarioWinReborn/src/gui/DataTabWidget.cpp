@@ -263,6 +263,54 @@ void DataTabWidget::runDeclustering() {
     refreshTable();
 }
 
+void DataTabWidget::refreshFromProject() {
+    if (!project_->hasDataset()) {
+        return;
+    }
+
+    if (project_->datasetSourceKind() == Project::DatasetSourceKind::GeoEas) {
+        QString error;
+        const QStringList names =
+            peekGeoEasVariableNames(project_->datasetSourcePath(), &error);
+        if (!names.isEmpty()) {
+            xColumnCombo_->clear();
+            yColumnCombo_->clear();
+            valueColumnCombo_->clear();
+            xColumnCombo_->addItems(names);
+            yColumnCombo_->addItems(names);
+            valueColumnCombo_->addItems(names);
+            xColumnCombo_->setCurrentIndex(project_->geoEasXColumn());
+            yColumnCombo_->setCurrentIndex(project_->geoEasYColumn());
+            valueColumnCombo_->setCurrentIndex(project_->geoEasValueColumn());
+        }
+        pendingFilePath_ = project_->datasetSourcePath();
+        confirmButton_->setEnabled(true);
+    } else {
+        xColumnCombo_->clear();
+        yColumnCombo_->clear();
+        valueColumnCombo_->clear();
+        pendingFilePath_.clear();
+        confirmButton_->setEnabled(false);
+    }
+
+    statusLabel_->setText("Loaded " + QString::number(project_->dataset()->pointCount()) +
+                           " points from " + project_->datasetSourcePath() + " (opened project).");
+
+    if (project_->declusterMethod() == Project::DeclusterMethod::Cell) {
+        declusterMethodCombo_->setCurrentIndex(0);
+        if (const auto* p = project_->lastCellDeclusterParams()) {
+            numCellSizesSpin_->setValue(p->numCellSizes);
+            minCellSizeSpin_->setValue(p->minCellSize);
+            maxCellSizeSpin_->setValue(p->maxCellSize);
+            numOffsetsSpin_->setValue(p->numOffsets);
+        }
+    } else if (project_->declusterMethod() == Project::DeclusterMethod::Polygonal) {
+        declusterMethodCombo_->setCurrentIndex(1);
+    }
+
+    refreshTable();
+}
+
 void DataTabWidget::refreshTable() {
     auto* model = qobject_cast<DatasetTableModel*>(tableView_->model());
     model->setDataset(project_->dataset());

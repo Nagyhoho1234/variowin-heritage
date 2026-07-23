@@ -234,6 +234,19 @@ void VariogramTabWidget::compute() {
         return;
     }
 
+    updateChartAndTable();
+
+    const auto& directions = project_->variogram()->directions();
+    int tableDirIndex = directionList_->currentRow();
+    if (tableDirIndex < 0 || tableDirIndex >= static_cast<int>(directions.size())) {
+        tableDirIndex = 0;
+    }
+    statusLabel_->setText(QString("Computed %1 direction(s), %2 lags.")
+                               .arg(directions.size())
+                               .arg(directions[static_cast<std::size_t>(tableDirIndex)].lags.size()));
+}
+
+void VariogramTabWidget::updateChartAndTable() {
     const int measureIndex = measureCombo_->currentIndex();
     const auto& directions = project_->variogram()->directions();
 
@@ -260,14 +273,35 @@ void VariogramTabWidget::compute() {
     if (tableDirIndex < 0 || tableDirIndex >= static_cast<int>(directions.size())) {
         tableDirIndex = 0;
     }
-    const auto& tableDirection = directions[static_cast<std::size_t>(tableDirIndex)];
 
+    auto* model = qobject_cast<LagTableModel*>(lagTableView_->model());
     model->setMeasure(measureIndex, measureCombo_->currentText());
-    model->setLags(tableDirection.lags);
+    if (!directions.empty()) {
+        model->setLags(directions[static_cast<std::size_t>(tableDirIndex)].lags);
+    } else {
+        model->setLags({});
+    }
+}
 
-    statusLabel_->setText(QString("Computed %1 direction(s), %2 lags.")
-                               .arg(directions.size())
-                               .arg(tableDirection.lags.size()));
+void VariogramTabWidget::refreshFromProject() {
+    if (!project_->hasVariogram()) {
+        return;
+    }
+
+    directionList_->clear();
+    if (const auto* params = project_->lastComputeParams()) {
+        lagSpacingSpin_->setValue(params->lagSpacing);
+        numLagsSpin_->setValue(params->numLags);
+        for (const auto& d : params->directions) {
+            directionSpin_->setValue(d.directionDeg);
+            toleranceSpin_->setValue(d.angleToleranceDeg);
+            addDirection();
+        }
+    }
+
+    updateChartAndTable();
+    statusLabel_->setText(QString("Loaded %1 direction(s) from project file.")
+                               .arg(project_->variogram()->directions().size()));
 }
 
 #include "VariogramTabWidget.moc"

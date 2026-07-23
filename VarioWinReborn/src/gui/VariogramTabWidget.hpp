@@ -25,7 +25,15 @@ public slots:
     void removeSelectedDirection();
     void handleUpstreamDataChanged();
 
+    // Repopulates the direction list, chart, and lag table from Project's
+    // already-computed variogram -- used after a project is loaded via
+    // MainWindow's "Open Project..." action. Does NOT recompute -- the
+    // variogram was already (re)computed by Project::loadFromFile's replay.
+    void refreshFromProject();
+
 private:
+    void updateChartAndTable();
+
     Project* project_;
     QDoubleSpinBox* lagSpacingSpin_;
     QSpinBox* numLagsSpin_;

@@ -318,6 +318,29 @@ private slots:
         QVERIFY(rangeSpin->maximum() <= 2.0);
         QVERIFY(rangeSpin->value() <= 1.999); // the out-of-range default must have been clamped
     }
+
+    void refreshFromProjectPopulatesStructureTableFromExternallySetModel() {
+        Project project;
+        vw::VariogramModel externalModel;
+        externalModel.setNugget(0.7);
+        externalModel.addStructure(
+            vw::NestedStructure{vw::ModelType::Exponential, 3.0, 250.0, 100.0, 45.0});
+        externalModel.addStructure(
+            vw::NestedStructure{vw::ModelType::Gaussian, 1.5, 600.0, 600.0, 0.0});
+        project.setModel(externalModel); // NOT via widget.addStructure()
+
+        ModelTabWidget widget(&project);
+        widget.refreshFromProject();
+
+        auto* table = widget.findChild<QTableWidget*>("structureTable");
+        QCOMPARE(table->rowCount(), 2);
+        QCOMPARE(widget.findChild<QDoubleSpinBox*>("nuggetSpin")->value(), 0.7);
+
+        auto* sillSpin0 = qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 1));
+        QCOMPARE(sillSpin0->value(), 3.0);
+        auto* rangeSpin0 = qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 2));
+        QCOMPARE(rangeSpin0->value(), 250.0);
+    }
 };
 
 QTEST_MAIN(TestModelTabWidget)

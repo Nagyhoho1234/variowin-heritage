@@ -1,5 +1,6 @@
 // VarioWinReborn/tests/test_main_window.cpp
 #include <QtTest>
+#include <QAction>
 #include <QTabWidget>
 #include "DataTabWidget.hpp"
 #include "GridTabWidget.hpp"
@@ -33,6 +34,16 @@ private slots:
         QVERIFY(qobject_cast<DataTabWidget*>(tabs->widget(0)) != nullptr);
         QVERIFY(qobject_cast<VariogramTabWidget*>(tabs->widget(1)) != nullptr);
         QVERIFY(qobject_cast<GridTabWidget*>(tabs->widget(3)) != nullptr);
+    }
+
+    void hasSaveAndOpenProjectToolbarActions() {
+        MainWindow window;
+        auto* saveAction = window.findChild<QAction*>("saveProjectAction");
+        auto* openAction = window.findChild<QAction*>("openProjectAction");
+        QVERIFY(saveAction != nullptr);
+        QVERIFY(openAction != nullptr);
+        QCOMPARE(saveAction->text(), QString("Save Project..."));
+        QCOMPARE(openAction->text(), QString("Open Project..."));
     }
 };
 

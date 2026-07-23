@@ -138,6 +138,29 @@ private slots:
         QCOMPARE(chart->series().size(), 0);
         QCOMPARE(table->model()->rowCount(), 0);
     }
+
+    void refreshFromProjectPopulatesChartTableAndDirectionList() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        vw::variogram::ComputeParams vparams;
+        vparams.lagSpacing = 300.0;
+        vparams.numLags = 5;
+        vparams.directions = {vw::variogram::DirectionalParams{0.0, 22.5},
+                               vw::variogram::DirectionalParams{90.0, 22.5}};
+        QVERIFY(project.computeVariogram(vparams));
+
+        VariogramTabWidget widget(&project);
+        widget.refreshFromProject();
+
+        auto* list = widget.findChild<QListWidget*>("directionList");
+        QCOMPARE(list->count(), 2);
+
+        auto* chart = widget.findChild<LineChartWidget*>("variogramChart");
+        QCOMPARE(chart->series().size(), 2);
+
+        auto* table = widget.findChild<QTableView*>("lagTableView");
+        QCOMPARE(table->model()->rowCount(), 5);
+    }
 };
 
 QTEST_MAIN(TestVariogramTabWidget)

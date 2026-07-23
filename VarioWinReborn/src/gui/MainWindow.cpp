@@ -7,6 +7,8 @@
 #include "VariogramTabWidget.hpp"
 
 #include <QFileDialog>
+#include <QMessageBox>
+#include <QStatusBar>
 #include <QStyle>
 #include <QTabWidget>
 #include <QToolBar>
@@ -37,6 +39,16 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         style()->standardIcon(QStyle::SP_DialogOpenButton), "Open Data...");
     connect(openAction, &QAction::triggered, this, &MainWindow::openDataFile);
 
+    auto* saveProjectAction = toolbar->addAction(
+        style()->standardIcon(QStyle::SP_DialogSaveButton), "Save Project...");
+    saveProjectAction->setObjectName("saveProjectAction");
+    connect(saveProjectAction, &QAction::triggered, this, &MainWindow::saveProject);
+
+    auto* openProjectAction = toolbar->addAction(
+        style()->standardIcon(QStyle::SP_DirOpenIcon), "Open Project...");
+    openProjectAction->setObjectName("openProjectAction");
+    connect(openProjectAction, &QAction::triggered, this, &MainWindow::openProject);
+
     resize(1000, 700);
 }
 
@@ -46,4 +58,38 @@ void MainWindow::openDataFile() {
         dataTab_->openFile(path);
         tabs_->setCurrentIndex(0);
     }
+}
+
+void MainWindow::saveProject() {
+    const QString path = QFileDialog::getSaveFileName(this, "Save Project", {},
+                                                        "VarioWin Reborn Project (*.vwproj)");
+    if (path.isEmpty()) {
+        return;
+    }
+
+    QString error;
+    if (!project_->saveToFile(path, &error)) {
+        QMessageBox::warning(this, "Save Project Failed", error);
+        return;
+    }
+    statusBar()->showMessage("Project saved to " + path, 5000);
+}
+
+void MainWindow::openProject() {
+    const QString path = QFileDialog::getOpenFileName(this, "Open Project", {},
+                                                        "VarioWin Reborn Project (*.vwproj)");
+    if (path.isEmpty()) {
+        return;
+    }
+
+    QString error;
+    if (!project_->loadFromFile(path, &error)) {
+        QMessageBox::warning(this, "Open Project Failed", error);
+        return;
+    }
+
+    dataTab_->refreshFromProject();
+    variogramTab_->refreshFromProject();
+    modelTab_->refreshFromProject();
+    statusBar()->showMessage("Project loaded from " + path, 5000);
 }

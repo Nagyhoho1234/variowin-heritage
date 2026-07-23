@@ -18,6 +18,8 @@ public:
 
 private slots:
     void openDataFile();
+    void saveProject();
+    void openProject();
 
 private:
     Project* project_;

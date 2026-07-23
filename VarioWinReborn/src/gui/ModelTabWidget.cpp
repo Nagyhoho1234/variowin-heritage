@@ -359,3 +359,63 @@ bool ModelTabWidget::runAutoFit() {
                                .arg(result.iterations));
     return true;
 }
+
+void ModelTabWidget::refreshFromProject() {
+    if (!project_->hasModel()) {
+        return;
+    }
+
+    structureTable_->setRowCount(0);
+
+    const vw::VariogramModel* model = project_->model();
+    nuggetSpin_->blockSignals(true);
+    nuggetSpin_->setValue(model->nugget());
+    nuggetSpin_->blockSignals(false);
+
+    // Snapshot the structures list by value before iterating: addStructure()
+    // below triggers rebuildModel(), which calls project_->setModel() and
+    // overwrites Project's internal model_ -- the very object `model` points
+    // at -- on every iteration. Iterating model->structures() directly would
+    // leave the range-for's reference dangling into a vector that gets
+    // reassigned out from under it mid-loop.
+    const std::vector<vw::NestedStructure> structures = model->structures();
+
+    for (const auto& structure : structures) {
+        addStructure(); // creates a row wired to rebuildModel(), default values
+        const int row = structureTable_->rowCount() - 1;
+
+        auto* typeCombo = qobject_cast<QComboBox*>(structureTable_->cellWidget(row, kColumnType));
+        auto* sillSpin =
+            qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnSill));
+        auto* rangeSpin =
+            qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnRange));
+        auto* minorRangeSpin =
+            qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnMinorRange));
+        auto* angleSpin =
+            qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnAngle));
+
+        int typeIndex = 0;
+        switch (structure.type) {
+            case vw::ModelType::Spherical: typeIndex = 0; break;
+            case vw::ModelType::Exponential: typeIndex = 1; break;
+            case vw::ModelType::Gaussian: typeIndex = 2; break;
+            case vw::ModelType::Power: typeIndex = 3; break;
+            case vw::ModelType::Nugget: typeIndex = 0; break; // not expected in structures list
+        }
+        typeCombo->setCurrentIndex(typeIndex); // also triggers rebuildModel() via its connection
+        sillSpin->setValue(structure.sill);
+        rangeSpin->setValue(structure.rangeMajor);
+        minorRangeSpin->setValue(structure.rangeMinor);
+        angleSpin->setValue(structure.angleDeg);
+    }
+
+    // Needed even though the loop above already triggers rebuildModel()
+    // repeatedly via each spin box's valueChanged connection: if the loaded
+    // model has zero structures (nugget-only), the loop never runs, and
+    // nuggetSpin_'s own valueChanged was deliberately blocked above to avoid
+    // clobbering project_'s model mid-refresh with an empty-structures
+    // intermediate state -- so an explicit final call is required to apply
+    // that case.
+    rebuildModel();
+    statusLabel_->setText("Loaded model from project file.");
+}
