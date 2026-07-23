@@ -19,12 +19,15 @@
 #include <QTextStream>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <cmath>
 
 namespace {
 
 constexpr int kColumnType = 0;
 constexpr int kColumnSill = 1;
 constexpr int kColumnRange = 2;
+constexpr int kColumnMinorRange = 3;
+constexpr int kColumnAngle = 4;
 
 vw::ModelType modelTypeForComboIndex(int index) {
     switch (index) {
@@ -45,9 +48,10 @@ ModelTabWidget::ModelTabWidget(Project* project, QWidget* parent)
     nuggetSpin_->setRange(0.0, 1e9);
     nuggetSpin_->setDecimals(4);
 
-    structureTable_ = new QTableWidget(0, 3, this);
+    structureTable_ = new QTableWidget(0, 5, this);
     structureTable_->setObjectName("structureTable");
-    structureTable_->setHorizontalHeaderLabels({"Type", "Sill", "Range / Exponent"});
+    structureTable_->setHorizontalHeaderLabels(
+        {"Type", "Sill", "Range / Exponent", "Minor Range", "Angle (deg)"});
     structureTable_->horizontalHeader()->setStretchLastSection(true);
     structureTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
 
@@ -118,6 +122,18 @@ void ModelTabWidget::addStructure() {
     rangeSpin->setDecimals(4);
     structureTable_->setCellWidget(row, kColumnRange, rangeSpin);
 
+    auto* minorRangeSpin = new QDoubleSpinBox(structureTable_);
+    minorRangeSpin->setRange(0.0001, 1e9);
+    minorRangeSpin->setValue(100.0); // defaults equal to rangeSpin's default -> isotropic until adjusted
+    minorRangeSpin->setDecimals(4);
+    structureTable_->setCellWidget(row, kColumnMinorRange, minorRangeSpin);
+
+    auto* angleSpin = new QDoubleSpinBox(structureTable_);
+    angleSpin->setRange(0.0, 360.0);
+    angleSpin->setValue(0.0);
+    angleSpin->setDecimals(2);
+    structureTable_->setCellWidget(row, kColumnAngle, angleSpin);
+
     connect(typeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
             &ModelTabWidget::rebuildModel);
     connect(typeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
@@ -134,6 +150,10 @@ void ModelTabWidget::addStructure() {
     connect(sillSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
             &ModelTabWidget::rebuildModel);
     connect(rangeSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
+            &ModelTabWidget::rebuildModel);
+    connect(minorRangeSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
+            &ModelTabWidget::rebuildModel);
+    connect(angleSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
             &ModelTabWidget::rebuildModel);
 
     rebuildModel();
@@ -157,13 +177,17 @@ void ModelTabWidget::rebuildModel() {
             qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnSill));
         auto* rangeSpin =
             qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnRange));
+        auto* minorRangeSpin =
+            qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnMinorRange));
+        auto* angleSpin =
+            qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnAngle));
 
         vw::NestedStructure structure;
         structure.type = modelTypeForComboIndex(typeCombo->currentIndex());
         structure.sill = sillSpin->value();
         structure.rangeMajor = rangeSpin->value();
-        structure.rangeMinor = rangeSpin->value(); // isotropic only in this plan
-        structure.angleDeg = 0.0;
+        structure.rangeMinor = minorRangeSpin->value(); // was: rangeSpin->value() (isotropic-only)
+        structure.angleDeg = angleSpin->value();          // was: hardcoded 0.0
         model.addStructure(structure);
     }
 
@@ -173,24 +197,52 @@ void ModelTabWidget::rebuildModel() {
 
 void ModelTabWidget::refreshChart() {
     QVector<LineChartWidget::Series> series;
+    static const QVector<QColor> expColors = {Qt::red, Qt::darkRed, Qt::magenta};
+    static const QVector<QColor> modelColors = {Qt::blue, Qt::darkBlue, Qt::cyan};
 
     double maxLag = 100.0;
-    if (project_->hasVariogram() && !project_->variogram()->directions().empty()) {
-        const auto& lags = project_->variogram()->directions()[0].lags;
-        LineChartWidget::Series expSeries;
-        expSeries.name = "Experimental";
-        expSeries.color = Qt::red;
-        for (const auto& lag : lags) {
-            if (lag.pairCount == 0) {
-                continue;
+    if (project_->hasVariogram()) {
+        for (const auto& direction : project_->variogram()->directions()) {
+            for (const auto& lag : direction.lags) {
+                if (lag.pairCount == 0) continue;
+                maxLag = std::max(maxLag, lag.meanDistance);
             }
-            expSeries.points.push_back(QPointF(lag.meanDistance, lag.variogramValue));
-            maxLag = std::max(maxLag, lag.meanDistance);
         }
-        series.push_back(expSeries);
     }
 
-    if (project_->hasModel()) {
+    if (project_->hasVariogram()) {
+        const auto& directions = project_->variogram()->directions();
+        for (std::size_t d = 0; d < directions.size(); ++d) {
+            const auto& direction = directions[d];
+
+            LineChartWidget::Series expSeries;
+            expSeries.name = QString("Experimental %1").arg(direction.directionDeg);
+            expSeries.color = expColors[static_cast<int>(d) % expColors.size()];
+            for (const auto& lag : direction.lags) {
+                if (lag.pairCount == 0) continue;
+                expSeries.points.push_back(QPointF(lag.meanDistance, lag.variogramValue));
+            }
+            series.push_back(expSeries);
+
+            if (project_->hasModel()) {
+                LineChartWidget::Series modelSeries;
+                modelSeries.name = QString("Model %1").arg(direction.directionDeg);
+                modelSeries.color = modelColors[static_cast<int>(d) % modelColors.size()];
+                const double dirRad = direction.directionDeg * 3.14159265358979323846 / 180.0;
+                constexpr int kSamples = 50;
+                for (int i = 0; i <= kSamples; ++i) {
+                    const double h = maxLag * static_cast<double>(i) / kSamples;
+                    const double dx = h * std::cos(dirRad);
+                    const double dy = h * std::sin(dirRad);
+                    modelSeries.points.push_back(QPointF(h, project_->model()->evaluate(dx, dy)));
+                }
+                series.push_back(modelSeries);
+            }
+        }
+    } else if (project_->hasModel()) {
+        // No experimental data loaded yet, but a model exists (e.g. built by
+        // hand before any data was loaded) -- show it isotropically along a
+        // nominal direction so the chart isn't just blank.
         LineChartWidget::Series modelSeries;
         modelSeries.name = "Model";
         modelSeries.color = Qt::blue;

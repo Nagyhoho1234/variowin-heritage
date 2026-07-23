@@ -226,6 +226,82 @@ private slots:
         QVERIFY(chart->series()[0].points.size() < 50);
     }
 
+    void addingAStructureCreatesAnisotropyColumns() {
+        Project project;
+        ModelTabWidget widget(&project);
+        widget.addStructure();
+
+        auto* table = widget.findChild<QTableWidget*>("structureTable");
+        QCOMPARE(table->columnCount(), 5); // Type, Sill, Range, Minor Range, Angle
+        QVERIFY(table->cellWidget(0, 3) != nullptr); // Minor Range
+        QVERIFY(table->cellWidget(0, 4) != nullptr); // Angle
+    }
+
+    void chartShowsOneCurvePairPerDirection() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        vw::variogram::ComputeParams vparams;
+        vparams.lagSpacing = 300.0;
+        vparams.numLags = 5;
+        vparams.directions = {
+            vw::variogram::DirectionalParams{0.0, 22.5},
+            vw::variogram::DirectionalParams{90.0, 22.5},
+        };
+        QVERIFY(project.computeVariogram(vparams));
+
+        ModelTabWidget widget(&project);
+        widget.addStructure();
+
+        auto* chart = widget.findChild<LineChartWidget*>("modelChart");
+        // 2 directions x (1 experimental + 1 model) = 4 series.
+        QCOMPARE(chart->series().size(), 4);
+    }
+
+    void anisotropicModelProducesDifferentCurvesPerDirection() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        vw::variogram::ComputeParams vparams;
+        vparams.lagSpacing = 300.0;
+        vparams.numLags = 5;
+        vparams.directions = {
+            vw::variogram::DirectionalParams{0.0, 22.5},
+            vw::variogram::DirectionalParams{90.0, 22.5},
+        };
+        QVERIFY(project.computeVariogram(vparams));
+
+        ModelTabWidget widget(&project);
+        widget.addStructure();
+
+        auto* table = widget.findChild<QTableWidget*>("structureTable");
+        qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 1))->setValue(5.0);  // sill
+        qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 2))->setValue(1000.0); // range (major)
+        qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 3))->setValue(100.0);  // minor range
+        qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 4))->setValue(0.0);    // angle: major axis East
+
+        auto* chart = widget.findChild<LineChartWidget*>("modelChart");
+        // Find the two model series (as opposed to the two experimental
+        // ones) by name and confirm their y-values differ at the same lag --
+        // an anisotropic model must disagree between an East-aligned
+        // direction (near its major axis) and a North direction (near its
+        // minor axis) at the same distance, unlike an isotropic model.
+        // Exact-match on the full series name, not substring containment --
+        // "Model 90" contains the character "0", so a naive
+        // s.name.contains("Model") && s.name.contains("0") check would
+        // false-match BOTH directions against the "east" branch (an actual
+        // bug an external review caught in this exact test before it was
+        // ever run: it would have failed against fully-correct code).
+        double eastModelY = 0.0, northModelY = 0.0;
+        for (const auto& s : chart->series()) {
+            if (s.name == "Model 0") {
+                eastModelY = s.points.size() > 1 ? s.points[1].y() : 0.0;
+            }
+            if (s.name == "Model 90") {
+                northModelY = s.points.size() > 1 ? s.points[1].y() : 0.0;
+            }
+        }
+        QVERIFY(qAbs(eastModelY - northModelY) > 0.1);
+    }
+
     void switchingToPowerBoundsTheRangeSpin() {
         Project project;
         ModelTabWidget widget(&project);
