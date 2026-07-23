@@ -30,7 +30,21 @@ Dataset::Dataset(std::vector<std::string> variableNames, std::vector<DataPoint> 
 }
 
 bool Dataset::is3D() const {
-    return !points_.empty() && points_.front().z.has_value();
+    if (points_.empty()) {
+        return false;
+    }
+    // Re-scan every point (same check the constructor performs) rather than
+    // trusting points_.front() alone: the mutable points() accessor lets
+    // callers violate homogeneity after construction, and per this
+    // codebase's convention (see the constructor above) a broken
+    // homogeneity invariant is reported by throwing std::invalid_argument,
+    // not by silently returning a stale/majority answer.
+    if (!pointsAreHomogeneousDimensionality(points_)) {
+        throw std::invalid_argument(
+            "Dataset::is3D: mixed 2D/3D points detected -- dataset homogeneity invariant was "
+            "violated after construction (e.g. via points() mutation)");
+    }
+    return points_.front().z.has_value();
 }
 
 void Dataset::setWeights(const std::vector<double>& weights) {

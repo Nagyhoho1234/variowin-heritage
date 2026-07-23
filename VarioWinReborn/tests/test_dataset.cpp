@@ -69,6 +69,26 @@ private slots:
         QVERIFY_THROWS_EXCEPTION(std::invalid_argument, Dataset({"v"}, pts));
     }
 
+    void is3DThrowsWhenPointsMutatedIntoMixedDimensionalityAfterConstruction() {
+        // Construct a valid, uniformly-3D dataset, then use the mutable
+        // points() accessor to break homogeneity by clearing z on ONLY the
+        // first point. The old .front()-only is3D() check would have been
+        // fooled by this into wrongly reporting `false` (since it only ever
+        // looked at points()[0], which is now the one point that changed).
+        // The fixed O(n)-scanning is3D() must instead detect the broken
+        // invariant and throw, rather than return a stale/wrong answer.
+        std::vector<DataPoint> pts{
+            {0.0, 0.0, {1.0}, 1.0, 5.0},
+            {10.0, 5.0, {2.0}, 1.0, -3.0},
+            {20.0, 1.0, {3.0}, 1.0, 7.0},
+        };
+        Dataset ds({"v"}, pts);
+        QVERIFY(ds.is3D());
+
+        ds.points()[0].z.reset(); // sabotage homogeneity via mutable accessor
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, ds.is3D());
+    }
+
     void constructorThrowsOnMixedDimensionalityRegardlessOfOrder() {
         // Same as above but with the 2D point FIRST -- proves the check
         // isn't accidentally only comparing against the first point in a way
