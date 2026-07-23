@@ -66,6 +66,31 @@ double costFromResiduals(const std::vector<double>& residuals) {
     return 0.5 * sum;
 }
 
+// Gauss-Newton gradient (J^T*r) L2 norm must shrink by at least this factor,
+// relative to its own value at the FIRST iteration's initial guess, before a
+// tiny-cost-improvement stop counts as genuine convergence rather than an
+// ill-conditioned stall. See the design doc's "Gradient-norm criterion"
+// section (docs/superpowers/specs/2026-07-23-variowin-reborn-convergence-fix-design.md)
+// for the full threshold justification: why relative-to-initial (not an
+// absolute or cost-relative bound, both scale-dependent in ways that don't
+// hold across this app's widely varying variogram-value magnitudes), and why
+// 1e-6 (comfortably inside the gap between a genuine fit's typical
+// multi-order-of-magnitude gradient collapse and a stall's near-zero
+// reduction, without being so tight that ordinary numerical-Jacobian noise
+// could spuriously trip it on a real, non-noiseless fit).
+constexpr double kGradientRelativeTolerance = 1e-6;
+// Absolute floor added to the relative bound above so a pathologically tiny
+// initial gradient (e.g. an already-excellent starting guess) can't make the
+// relative test unreachable by ordinary floating-point noise -- same reason
+// the existing cost-improvement check already adds its own "+ 1e-12" floor.
+constexpr double kGradientAbsoluteFloor = 1e-10;
+
+double gradientL2Norm(const std::vector<double>& gradient) {
+    double sumSquares = 0.0;
+    for (double component : gradient) sumSquares += component * component;
+    return std::sqrt(sumSquares);
+}
+
 // Central-difference numerical Jacobian: J[i][j] = d(residual_i)/d(theta_j).
 std::vector<std::vector<double>> computeJacobian(const std::vector<double>& theta,
                                                    const std::vector<vw::ModelType>& types,
@@ -296,6 +321,9 @@ AutoFitResult autoFitUnivariate(const vw::DirectionalVariogram& experimental,
     double lambda = 1e-3;
     const double nu = 2.0;
     bool converged = false;
+    bool stalled = false;
+    double initialGradientNorm = 0.0;
+    double finalGradientNorm = 0.0;
     int iter = 0;
 
     for (; iter < params.maxIterations; ++iter) {
@@ -312,6 +340,20 @@ AutoFitResult autoFitUnivariate(const vw::DirectionalVariogram& experimental,
                 }
             }
         }
+
+        // Gauss-Newton gradient at the CURRENT theta (before this iteration's
+        // step is tried) -- already computed above for the normal equations,
+        // reused here at zero extra cost. Valid proxy for "gradient at the
+        // point where convergence is declared" even though it technically
+        // predates the step: the ONLY place this value is consulted below is
+        // inside the tiny-cost-improvement branch, where theta barely moves
+        // by construction, so the pre-step and post-step gradients are
+        // co-located to the same precision the step itself is negligible.
+        const double gradientNorm = gradientL2Norm(Jtr);
+        if (iter == 0) {
+            initialGradientNorm = gradientNorm;
+        }
+        finalGradientNorm = gradientNorm;
 
         bool stepAccepted = false;
         for (int attempt = 0; attempt < 30 && !stepAccepted; ++attempt) {
@@ -344,14 +386,21 @@ AutoFitResult autoFitUnivariate(const vw::DirectionalVariogram& experimental,
                 lambda = std::max(lambda / nu, 1e-12);
                 stepAccepted = true;
                 if (improvement < 1e-12 * (cost + 1e-12)) {
-                    converged = true;
+                    const bool gradientVanished =
+                        gradientNorm < kGradientRelativeTolerance * initialGradientNorm +
+                                           kGradientAbsoluteFloor;
+                    if (gradientVanished) {
+                        converged = true;
+                    } else {
+                        stalled = true;
+                    }
                 }
             } else {
                 lambda *= nu;
             }
         }
 
-        if (!stepAccepted || converged) {
+        if (!stepAccepted || converged || stalled) {
             break;
         }
     }
@@ -359,8 +408,10 @@ AutoFitResult autoFitUnivariate(const vw::DirectionalVariogram& experimental,
     AutoFitResult result;
     result.model = buildModel(theta, types);
     result.finalCost = cost;
+    result.finalGradientNorm = finalGradientNorm;
     result.iterations = iter;
     result.converged = converged;
+    result.stalled = stalled;
     return result;
 }
 
@@ -441,6 +492,9 @@ AutoFitResult autoFitAnisotropic(const vw::ExperimentalVariogram& experimental,
     double lambda = 1e-3;
     const double nu = 2.0;
     bool converged = false;
+    bool stalled = false;
+    double initialGradientNorm = 0.0;
+    double finalGradientNorm = 0.0;
     int iter = 0;
 
     for (; iter < params.maxIterations; ++iter) {
@@ -457,6 +511,12 @@ AutoFitResult autoFitAnisotropic(const vw::ExperimentalVariogram& experimental,
                 }
             }
         }
+
+        const double gradientNorm = gradientL2Norm(Jtr);
+        if (iter == 0) {
+            initialGradientNorm = gradientNorm;
+        }
+        finalGradientNorm = gradientNorm;
 
         bool stepAccepted = false;
         for (int attempt = 0; attempt < 30 && !stepAccepted; ++attempt) {
@@ -489,14 +549,21 @@ AutoFitResult autoFitAnisotropic(const vw::ExperimentalVariogram& experimental,
                 lambda = std::max(lambda / nu, 1e-12);
                 stepAccepted = true;
                 if (improvement < 1e-12 * (cost + 1e-12)) {
-                    converged = true;
+                    const bool gradientVanished =
+                        gradientNorm < kGradientRelativeTolerance * initialGradientNorm +
+                                           kGradientAbsoluteFloor;
+                    if (gradientVanished) {
+                        converged = true;
+                    } else {
+                        stalled = true;
+                    }
                 }
             } else {
                 lambda *= nu;
             }
         }
 
-        if (!stepAccepted || converged) {
+        if (!stepAccepted || converged || stalled) {
             break;
         }
     }
@@ -504,8 +571,10 @@ AutoFitResult autoFitAnisotropic(const vw::ExperimentalVariogram& experimental,
     AutoFitResult result;
     result.model = buildModelAniso(theta, types);
     result.finalCost = cost;
+    result.finalGradientNorm = finalGradientNorm;
     result.iterations = iter;
     result.converged = converged;
+    result.stalled = stalled;
     return result;
 }
 
