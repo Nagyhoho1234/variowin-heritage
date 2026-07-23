@@ -65,6 +65,22 @@ double inverseNormalCdf(double p) {
 std::vector<double> applyNormalScoreTransform(
     const std::vector<double>& values, const std::vector<double>& weights,
     std::vector<NormalScoreLookupEntry>* lookupTableOut) {
+    if (weights.size() != values.size()) {
+        std::ostringstream msg;
+        msg << "Normal score transform requires weights.size() == values.size(); got "
+            << values.size() << " value(s) and " << weights.size() << " weight(s).";
+        throw std::invalid_argument(msg.str());
+    }
+    for (std::size_t i = 0; i < weights.size(); ++i) {
+        if (weights[i] <= 0.0) {
+            std::ostringstream msg;
+            msg << "Normal score transform requires every weight to be strictly positive; point "
+                << i << " has weight " << weights[i]
+                << ". Remove zero/negative-weight points before transforming.";
+            throw std::invalid_argument(msg.str());
+        }
+    }
+
     const std::size_t n = values.size();
     std::vector<double> transformed(n, 0.0);
     if (lookupTableOut) {

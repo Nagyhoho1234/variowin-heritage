@@ -145,6 +145,25 @@ private slots:
         QVERIFY(result.empty());
         QVERIFY(lookup.empty());
     }
+
+    void normalScoreTransformThrowsOnMismatchedWeightsSize() {
+        // weights.size() != values.size() must throw rather than
+        // out-of-bounds-index into weights[] during the tie-scan.
+        const std::vector<double> values = {10.0, 20.0, 30.0};
+        const std::vector<double> weights = {1.0, 1.0};
+        QVERIFY_THROWS_EXCEPTION(
+            std::invalid_argument, vw::transform::applyNormalScoreTransform(values, weights));
+    }
+
+    void normalScoreTransformThrowsOnNonPositiveWeight() {
+        // A single zero weight among otherwise-valid weights must throw
+        // rather than silently driving the Hazen plotting position toward
+        // 0/1/0-over-0 and propagating NaN/Inf out of inverseNormalCdf.
+        const std::vector<double> values = {10.0, 20.0, 30.0};
+        const std::vector<double> weights = {1.0, 0.0, 1.0};
+        QVERIFY_THROWS_EXCEPTION(
+            std::invalid_argument, vw::transform::applyNormalScoreTransform(values, weights));
+    }
 };
 
 QTEST_MAIN(TestDataTransform)

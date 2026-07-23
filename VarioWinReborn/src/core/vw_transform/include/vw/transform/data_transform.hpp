@@ -30,7 +30,10 @@ std::vector<double> applyLogTransform(const std::vector<double>& values, double 
 // per-point weights (weights.size() must equal values.size(); pass all 1.0
 // for an unweighted/undeclustered dataset -- the formula below then reduces
 // exactly to the standard unweighted (rank - 0.5)/n Hazen plotting
-// position).
+// position). Throws std::invalid_argument if weights.size() != values.size(),
+// or if any weight is <= 0 (a non-positive weight would otherwise drive the
+// Hazen plotting position to 0, 1, or 0/0, silently propagating NaN/Inf
+// through inverseNormalCdf).
 //
 // Algorithm (matches GSLIB's nscore.f convention):
 //   1. Sort points by value ascending.
