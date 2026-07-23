@@ -208,3 +208,5 @@ Fable review: GO -- all three fixes verified against real code, numerics (logist
 for Power exponent) independently confirmed correct
 Execution mode: sequential (3 tasks), verified on BOTH Windows and Linux per task
 - Task 1: complete (commit 40ea451, empty-bin chart skip). 26/26 passing on both platforms.
+- Task 2: complete (commit 9d6a110, stale-tab signal subscriptions). 26/26 passing on both
+  platforms.
