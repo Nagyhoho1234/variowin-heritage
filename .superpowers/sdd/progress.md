@@ -286,3 +286,20 @@ Execution mode: sequential (2 tasks), verified on BOTH Windows and Linux per tas
 ## session continuity. Going forward, prefer dispatching subagents (per subagent-driven-
 ## development) for implementation, verification, and even routine file inspection, keeping the
 ## main thread to orchestration + ledger bookkeeping only.
+
+# Plan 12: Project Save/Load — Progress Ledger
+
+Plan: docs/superpowers/plans/2026-07-23-variowin-reborn-project-save-load.md
+Design: docs/superpowers/specs/2026-07-23-variowin-reborn-project-save-load-design.md
+Format: .vwproj JSON via QJsonDocument (Qt6 Core, zero new dependency). Stores a "recipe"
+(dataset source/loader/columns, decluster method+params, variogram compute params, full model)
+and replays it on load rather than serializing computed grids/surfaces.
+Pre-flight conflict scan: clean, no conflicts found.
+Execution mode: strictly sequential (3 tasks, shared files: Task1 blocks Task2 blocks Task3)
+- Task 1: complete (commit 8755777, Project recipe-state tracking: DatasetSourceKind/
+  DeclusterMethod enums, 8 getters, 5 insertion points in loadGeoEas/loadVectorFile/
+  declusterCell/declusterPolygon/computeVariogram). Review: Spec fully compliant, Task quality
+  approved, no Critical/Important issues -- 3 Minor non-blocking coverage gaps noted (no
+  default-state test, no vector-reload symmetry test, partial CellDeclusterParams field
+  coverage), none affecting Task 2. 26/26 passing on BOTH Windows and Linux (verified from
+  on-disk LastTest.log, not just implementer's report).
