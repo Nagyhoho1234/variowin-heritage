@@ -220,3 +220,12 @@ add_test(NAME GdalSmokeTest COMMAND test_gdal_smoke)
 if(WIN32)
     set_tests_properties(GdalSmokeTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
 endif()
+
+add_executable(test_gdal_vector_reader test_gdal_vector_reader.cpp)
+target_link_libraries(test_gdal_vector_reader PRIVATE vw_io_gdal Qt6::Test)
+add_test(NAME GdalVectorReaderTest COMMAND test_gdal_vector_reader
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+
+if(WIN32)
+    set_tests_properties(GdalVectorReaderTest PROPERTIES ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH}")
+endif()

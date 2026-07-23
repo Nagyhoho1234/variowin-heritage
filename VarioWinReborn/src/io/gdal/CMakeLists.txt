@@ -1,6 +1,7 @@
 # VarioWinReborn/src/io/gdal/CMakeLists.txt
 add_library(vw_io_gdal STATIC
-    # sources added by Tasks 2-3
+    src/vector_reader.cpp
+    # further sources added by Task 3
 )
 target_include_directories(vw_io_gdal PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
