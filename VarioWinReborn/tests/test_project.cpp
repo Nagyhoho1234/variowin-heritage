@@ -1,6 +1,8 @@
 // VarioWinReborn/tests/test_project.cpp
 #include <QtTest>
 #include <QSignalSpy>
+#include <QFile>
+#include <QTemporaryDir>
 
 #include "Project.hpp"
 #include "vw/geometry/cell_declustering.hpp"
@@ -254,6 +256,125 @@ private slots:
         QCOMPARE(project.declusterMethod(), Project::DeclusterMethod::None);
         QVERIFY(project.lastCellDeclusterParams() == nullptr);
         QVERIFY(project.lastComputeParams() == nullptr);
+    }
+
+    void saveAndLoadRoundTripsAFullSession() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+
+        vw::geometry::CellDeclusterParams cellParams;
+        cellParams.numCellSizes = 3;
+        cellParams.minCellSize = 50.0;
+        cellParams.maxCellSize = 500.0;
+        cellParams.numOffsets = 2;
+        QVERIFY(project.declusterCell(cellParams));
+
+        vw::variogram::ComputeParams vparams;
+        vparams.lagSpacing = 300.0;
+        vparams.numLags = 5;
+        vparams.directions = {vw::variogram::DirectionalParams{0.0, 22.5},
+                               vw::variogram::DirectionalParams{90.0, 22.5}};
+        QVERIFY(project.computeVariogram(vparams));
+
+        vw::VariogramModel model;
+        model.setNugget(0.4);
+        model.addStructure(vw::NestedStructure{vw::ModelType::Spherical, 2.0, 800.0, 400.0, 30.0});
+        project.setModel(model);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath("session.vwproj");
+        QString saveError;
+        QVERIFY(project.saveToFile(path, &saveError));
+        QVERIFY(saveError.isEmpty());
+
+        Project reloaded;
+        QString loadError;
+        QVERIFY(reloaded.loadFromFile(path, &loadError));
+        QVERIFY(loadError.isEmpty());
+
+        QVERIFY(reloaded.hasDataset());
+        QCOMPARE(reloaded.dataset()->pointCount(), project.dataset()->pointCount());
+        QCOMPARE(reloaded.datasetSourceKind(), Project::DatasetSourceKind::GeoEas);
+        QCOMPARE(reloaded.geoEasValueColumn(), 5);
+
+        QCOMPARE(reloaded.declusterMethod(), Project::DeclusterMethod::Cell);
+        QVERIFY(reloaded.hasDeclusterResult());
+
+        QVERIFY(reloaded.hasVariogram());
+        QCOMPARE(reloaded.variogram()->directions().size(), std::size_t(2));
+
+        QVERIFY(reloaded.hasModel());
+        QCOMPARE(reloaded.model()->nugget(), 0.4);
+        QCOMPARE(reloaded.model()->structures().size(), std::size_t(1));
+        QCOMPARE(reloaded.model()->structures()[0].sill, 2.0);
+        QCOMPARE(reloaded.model()->structures()[0].rangeMajor, 800.0);
+        QCOMPARE(reloaded.model()->structures()[0].rangeMinor, 400.0);
+        QCOMPARE(reloaded.model()->structures()[0].angleDeg, 30.0);
+    }
+
+    void saveAndLoadRoundTripsVectorAndPolygonalPath() {
+        Project project;
+        QVERIFY(project.loadVectorFile("fixtures/points.csv"));
+        QVERIFY(project.declusterPolygon());
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath("vector_session.vwproj");
+        QVERIFY(project.saveToFile(path));
+
+        Project reloaded;
+        QVERIFY(reloaded.loadFromFile(path));
+
+        QCOMPARE(reloaded.datasetSourceKind(), Project::DatasetSourceKind::Vector);
+        QCOMPARE(reloaded.declusterMethod(), Project::DeclusterMethod::Polygonal);
+        QVERIFY(!reloaded.hasVariogram());
+        QVERIFY(!reloaded.hasModel());
+    }
+
+    void loadFromFileFailsGracefullyWhenOriginalDataIsMissing() {
+        Project project;
+        QVERIFY(project.loadVectorFile("fixtures/points.csv"));
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString dataCopyPath = dir.filePath("points_copy.csv");
+        QVERIFY(QFile::copy("fixtures/points.csv", dataCopyPath));
+
+        Project toSave;
+        QVERIFY(toSave.loadVectorFile(dataCopyPath));
+        const QString projectPath = dir.filePath("session.vwproj");
+        QVERIFY(toSave.saveToFile(projectPath));
+
+        QVERIFY(QFile::remove(dataCopyPath)); // simulate the data file having moved/been deleted
+
+        Project reloaded;
+        QString error;
+        QVERIFY(!reloaded.loadFromFile(projectPath, &error));
+        QVERIFY(!error.isEmpty());
+        QVERIFY(!reloaded.hasDataset());
+    }
+
+    void loadFromFileFailsGracefullyOnMalformedJson() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath("bad.vwproj");
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("{ this is not valid json");
+        file.close();
+
+        Project project;
+        QString error;
+        QVERIFY(!project.loadFromFile(path, &error));
+        QVERIFY(!error.isEmpty());
+    }
+
+    void loadFromFileFailsGracefullyOnMissingProjectFile() {
+        Project project;
+        QString error;
+        QVERIFY(!project.loadFromFile("fixtures/DOES_NOT_EXIST.vwproj", &error));
+        QVERIFY(!error.isEmpty());
     }
 };
 

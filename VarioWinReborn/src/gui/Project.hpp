@@ -98,6 +98,26 @@ public:
         return lastComputeParams_ ? &*lastComputeParams_ : nullptr;
     }
 
+    // Writes the current session (dataset source recipe, decluster method +
+    // params, variogram compute params, fitted model) to `path` as JSON.
+    // Does NOT write the dataset, decluster result, or computed variogram
+    // themselves -- those are recomputed on load by replaying this recipe.
+    // Returns false (and fills errorMessage if non-null) if the file can't
+    // be opened for writing.
+    bool saveToFile(const QString& path, QString* errorMessage = nullptr) const;
+
+    // Reads a project file written by saveToFile() and replays it: reloads
+    // the dataset from its recorded source path, then re-applies
+    // declustering/variogram-compute/model exactly as saveToFile() recorded
+    // them, using this class's own existing public methods (no separate
+    // compute path). Returns false (and fills errorMessage if non-null, with
+    // a specific, actionable reason) on malformed JSON, a missing project
+    // file, or -- most commonly -- the original data file having moved or
+    // been deleted; on failure, this Project is left exactly as it was
+    // before the call (no partial mutation), since failure is always
+    // detected before any state-changing call runs.
+    bool loadFromFile(const QString& path, QString* errorMessage = nullptr);
+
 signals:
     void datasetChanged();
     void declusterChanged();

@@ -1,9 +1,58 @@
 // VarioWinReborn/src/gui/Project.cpp
 #include "Project.hpp"
 
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
+
 #include "vw/geometry/polygon_declustering.hpp"
 #include "vw/io/gdal/vector_reader.hpp"
 #include "vw/io/legacy/geoeas_reader.hpp"
+
+namespace {
+
+constexpr int kProjectFileFormatVersion = 1;
+
+QString modelTypeToString(vw::ModelType type) {
+    switch (type) {
+        case vw::ModelType::Nugget: return "nugget"; // not expected in structures list
+        case vw::ModelType::Spherical: return "spherical";
+        case vw::ModelType::Exponential: return "exponential";
+        case vw::ModelType::Gaussian: return "gaussian";
+        case vw::ModelType::Power: return "power";
+    }
+    return "spherical";
+}
+
+bool modelTypeFromString(const QString& text, vw::ModelType* out) {
+    if (text == "nugget") { *out = vw::ModelType::Nugget; return true; }
+    if (text == "spherical") { *out = vw::ModelType::Spherical; return true; }
+    if (text == "exponential") { *out = vw::ModelType::Exponential; return true; }
+    if (text == "gaussian") { *out = vw::ModelType::Gaussian; return true; }
+    if (text == "power") { *out = vw::ModelType::Power; return true; }
+    return false;
+}
+
+QJsonObject structureToJson(const vw::NestedStructure& s) {
+    QJsonObject obj;
+    obj["type"] = modelTypeToString(s.type);
+    obj["sill"] = s.sill;
+    obj["rangeMajor"] = s.rangeMajor;
+    obj["rangeMinor"] = s.rangeMinor;
+    obj["angleDeg"] = s.angleDeg;
+    return obj;
+}
+
+QJsonObject directionToJson(const vw::variogram::DirectionalParams& d) {
+    QJsonObject obj;
+    obj["directionDeg"] = d.directionDeg;
+    obj["angleToleranceDeg"] = d.angleToleranceDeg;
+    return obj;
+}
+
+} // namespace
 
 Project::Project(QObject* parent) : QObject(parent) {}
 
@@ -169,6 +218,219 @@ bool Project::computeVariogram(const vw::variogram::ComputeParams& params) {
 void Project::setModel(const vw::VariogramModel& model) {
     model_ = model;
     emit modelChanged();
+}
+
+bool Project::saveToFile(const QString& path, QString* errorMessage) const {
+    QJsonObject root;
+    root["formatVersion"] = kProjectFileFormatVersion;
+
+    if (datasetSourceKind_ != DatasetSourceKind::None) {
+        QJsonObject datasetObj;
+        datasetObj["sourcePath"] = datasetSourcePath_;
+        if (datasetSourceKind_ == DatasetSourceKind::GeoEas) {
+            datasetObj["loader"] = "geoeas";
+            QJsonObject cols;
+            cols["x"] = geoEasXColumn_;
+            cols["y"] = geoEasYColumn_;
+            cols["value"] = geoEasValueColumn_;
+            datasetObj["geoEasColumns"] = cols;
+        } else {
+            datasetObj["loader"] = "vector";
+        }
+        root["dataset"] = datasetObj;
+    }
+
+    QJsonObject declusterObj;
+    if (declusterMethod_ == DeclusterMethod::Cell && lastCellDeclusterParams_) {
+        declusterObj["method"] = "cell";
+        const auto& p = *lastCellDeclusterParams_;
+        QJsonObject cellObj;
+        cellObj["numCellSizes"] = p.numCellSizes;
+        cellObj["minCellSize"] = p.minCellSize;
+        cellObj["maxCellSize"] = p.maxCellSize;
+        cellObj["numOffsets"] = p.numOffsets;
+        cellObj["anisotropyY"] = p.anisotropyY;
+        cellObj["minimize"] = p.minimize;
+        declusterObj["cellParams"] = cellObj;
+    } else if (declusterMethod_ == DeclusterMethod::Polygonal) {
+        declusterObj["method"] = "polygonal";
+    } else {
+        declusterObj["method"] = "none";
+    }
+    root["decluster"] = declusterObj;
+
+    if (lastComputeParams_) {
+        QJsonObject variogramObj;
+        variogramObj["lagSpacing"] = lastComputeParams_->lagSpacing;
+        variogramObj["lagTolerance"] = lastComputeParams_->lagTolerance;
+        variogramObj["numLags"] = lastComputeParams_->numLags;
+        QJsonArray dirs;
+        for (const auto& d : lastComputeParams_->directions) {
+            dirs.append(directionToJson(d));
+        }
+        variogramObj["directions"] = dirs;
+        root["variogram"] = variogramObj;
+    }
+
+    if (model_) {
+        QJsonObject modelObj;
+        modelObj["nugget"] = model_->nugget();
+        QJsonArray structures;
+        for (const auto& s : model_->structures()) {
+            structures.append(structureToJson(s));
+        }
+        modelObj["structures"] = structures;
+        root["model"] = modelObj;
+    }
+
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        if (errorMessage) {
+            *errorMessage = "Failed to open file for writing: " + path;
+        }
+        return false;
+    }
+    file.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+    return true;
+}
+
+bool Project::loadFromFile(const QString& path, QString* errorMessage) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        if (errorMessage) {
+            *errorMessage = "Failed to open project file: " + path;
+        }
+        return false;
+    }
+    const QByteArray bytes = file.readAll();
+
+    QJsonParseError parseError;
+    const QJsonDocument doc = QJsonDocument::fromJson(bytes, &parseError);
+    if (parseError.error != QJsonParseError::NoError || !doc.isObject()) {
+        if (errorMessage) {
+            *errorMessage = "Malformed project file (" + path + "): " + parseError.errorString();
+        }
+        return false;
+    }
+    const QJsonObject root = doc.object();
+
+    if (root.value("formatVersion").toInt(-1) != kProjectFileFormatVersion) {
+        if (errorMessage) {
+            *errorMessage = "Unsupported project file format version in: " + path;
+        }
+        return false;
+    }
+
+    if (root.contains("dataset")) {
+        const QJsonObject datasetObj = root.value("dataset").toObject();
+        const QString sourcePath = datasetObj.value("sourcePath").toString();
+        const QString loader = datasetObj.value("loader").toString();
+
+        if (!QFile::exists(sourcePath)) {
+            if (errorMessage) {
+                *errorMessage =
+                    "Cannot load project: the original data file was not found at \"" +
+                    sourcePath +
+                    "\". Move it back to that location, or load the data manually and re-save "
+                    "the project, then try again.";
+            }
+            return false;
+        }
+
+        QString loadError;
+        bool ok = false;
+        if (loader == "geoeas") {
+            const QJsonObject cols = datasetObj.value("geoEasColumns").toObject();
+            ok = loadGeoEas(sourcePath, cols.value("x").toInt(), cols.value("y").toInt(),
+                             cols.value("value").toInt(), &loadError);
+        } else if (loader == "vector") {
+            ok = loadVectorFile(sourcePath, &loadError);
+        } else {
+            if (errorMessage) {
+                *errorMessage = "Unknown dataset loader \"" + loader + "\" in project file: " + path;
+            }
+            return false;
+        }
+        if (!ok) {
+            if (errorMessage) {
+                *errorMessage = "Failed to reload dataset from \"" + sourcePath + "\": " + loadError;
+            }
+            return false;
+        }
+    }
+
+    if (root.contains("decluster")) {
+        const QJsonObject declusterObj = root.value("decluster").toObject();
+        const QString method = declusterObj.value("method").toString("none");
+        if (method == "cell") {
+            const QJsonObject cellObj = declusterObj.value("cellParams").toObject();
+            vw::geometry::CellDeclusterParams params;
+            params.numCellSizes = cellObj.value("numCellSizes").toInt(10);
+            params.minCellSize = cellObj.value("minCellSize").toDouble(1.0);
+            params.maxCellSize = cellObj.value("maxCellSize").toDouble(10.0);
+            params.numOffsets = cellObj.value("numOffsets").toInt(4);
+            params.anisotropyY = cellObj.value("anisotropyY").toDouble(1.0);
+            params.minimize = cellObj.value("minimize").toBool(true);
+            if (!declusterCell(params)) {
+                if (errorMessage) {
+                    *errorMessage = "Failed to replay cell declustering from project file: " + path;
+                }
+                return false;
+            }
+        } else if (method == "polygonal") {
+            if (!declusterPolygon()) {
+                if (errorMessage) {
+                    *errorMessage =
+                        "Failed to replay polygonal declustering from project file: " + path;
+                }
+                return false;
+            }
+        }
+    }
+
+    if (root.contains("variogram")) {
+        const QJsonObject variogramObj = root.value("variogram").toObject();
+        vw::variogram::ComputeParams params;
+        params.lagSpacing = variogramObj.value("lagSpacing").toDouble(0.0);
+        params.lagTolerance = variogramObj.value("lagTolerance").toDouble(-1.0);
+        params.numLags = variogramObj.value("numLags").toInt(10);
+        const QJsonArray dirs = variogramObj.value("directions").toArray();
+        for (const auto& v : dirs) {
+            const QJsonObject d = v.toObject();
+            params.directions.push_back(vw::variogram::DirectionalParams{
+                d.value("directionDeg").toDouble(0.0), d.value("angleToleranceDeg").toDouble(22.5)});
+        }
+        if (!computeVariogram(params)) {
+            if (errorMessage) {
+                *errorMessage = "Failed to replay variogram computation from project file: " + path;
+            }
+            return false;
+        }
+    }
+
+    if (root.contains("model")) {
+        const QJsonObject modelObj = root.value("model").toObject();
+        vw::VariogramModel model;
+        model.setNugget(modelObj.value("nugget").toDouble(0.0));
+        const QJsonArray structures = modelObj.value("structures").toArray();
+        for (const auto& v : structures) {
+            const QJsonObject s = v.toObject();
+            vw::ModelType type;
+            if (!modelTypeFromString(s.value("type").toString(), &type)) {
+                if (errorMessage) {
+                    *errorMessage = "Unknown structure type in project file: " + path;
+                }
+                return false;
+            }
+            model.addStructure(vw::NestedStructure{type, s.value("sill").toDouble(0.0),
+                                                     s.value("rangeMajor").toDouble(0.0),
+                                                     s.value("rangeMinor").toDouble(0.0),
+                                                     s.value("angleDeg").toDouble(0.0)});
+        }
+        setModel(model);
+    }
+
+    return true;
 }
 
 QStringList peekGeoEasVariableNames(const QString& path, QString* errorMessage) {
