@@ -515,3 +515,36 @@ Task3 GUI)
   recommended replacing the test input with an all-zero-weights or zero-weight-first case;
   carried forward as Minor debt for final-review triage rather than spending another round-trip
   on a one-line test-data fix. Independently rebuilt and reran ctest on both platforms: 29/29.
+- Task 2: complete (commit 8d20983, Project::applyTransform + recipe tracking -- transform
+  selector reads declustered weights automatically since it just reads each point's current
+  weight, redeclustering after a transform restores original values AND resets the transform
+  state, not just a flag). Review: Spec compliant, reviewer independently ran the full suite
+  rather than trusting the report (29/29 confirmed). 1 Important finding: the Log branch of
+  applyTransform's switch wraps its call in try/catch, but the NormalScore branch did not --
+  Task 1's applyNormalScoreTransform throws on any non-positive weight, and while cell-declustered
+  weights are provably always positive, declusterPolygon's per-point weight is NOT individually
+  guarded against a degenerate zero-area Voronoi cell (only the aggregate sumAreas<=0 case is
+  guarded), so a boundary-adjacent point could in principle produce weight==0.0 and throw
+  UNCAUGHT -- exactly the failure class this codebase got burned by in Plan 12. Also flagged: the
+  existing redecluster-after-transform test verified the state flag reset but never actually
+  asserted the dataset VALUES were restored (the highest-value thing to check for this class of
+  bug), even though the code was independently confirmed correct by the reviewer. Both fixed in
+  commit 0935ae0: NormalScore branch now wrapped in the same try/catch pattern as Log; the
+  existing test extended with a value-restoration assertion; new regression test added
+  (normalScoreGuardFailureLeavesDatasetUntouched) using this suite's first friend-class white-box
+  test access (`friend class TestProject`) after real geometric triggers proved numerically
+  unreliable (GEOS throws its own TopologyException before an exact 0.0 weight is reachable) --
+  disclosed candidly in both the fix report and inline comments, not hidden. Re-review: confirmed
+  the guard is correctly placed before any state mutation, confirmed the friend-class test
+  genuinely exercises the real production throw condition (not a fabricated one) and that no
+  cleaner black-box alternative was realistically available given Project's design, confirmed the
+  value-restoration assertion is a real comparison not a flag check, independently rebuilt and
+  ran the full suite down to individual QTest slots (37/37 including init/cleanup). One
+  non-blocking suggestion carried forward for final-review triage: the friend grant exposes the
+  entire TestProject fixture's access, not just the one line needed -- a narrower dedicated
+  accessor would keep the blast radius to a single purpose if this pattern is reused elsewhere.
+  Independently reconfirmed 29/29 on Windows; Linux not independently re-verified on the re-
+  review pass (implementer's own report already covered it, per the skill's guidance against
+  redundant re-verification of the same platform/commit).
+
+## Plan 14 status: task loop COMPLETE (2/3 tasks reviewed clean with fixes; Task 3 next).
