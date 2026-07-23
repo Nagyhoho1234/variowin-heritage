@@ -498,13 +498,73 @@ private slots:
     void redeclusteringResetsDataTransform() {
         Project project;
         QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        const double originalFirstValue = project.dataset()->points()[0].values[0];
+
         QVERIFY(project.applyTransform(vw::transform::TransformKind::NormalScore));
         QCOMPARE(project.dataTransform(), vw::transform::TransformKind::NormalScore);
+        // Sanity check that the transform actually changed the value in
+        // place, so the restoration assertion below is meaningful and not
+        // vacuously true.
+        QVERIFY(project.dataset()->points()[0].values[0] != originalFirstValue);
 
         QVERIFY(project.declusterPolygon());
 
         QCOMPARE(project.dataTransform(), vw::transform::TransformKind::None);
         QVERIFY(project.normalScoreLookupTable().empty());
+        // Not just the state flag: the dataset's VALUES must actually be
+        // restored to their original untransformed state, not left holding
+        // stale normal-score output under a flag that merely says "None".
+        QCOMPARE(project.dataset()->points()[0].values[0], originalFirstValue);
+    }
+
+    // Regression test for the reviewer finding on Task 2: applyTransform's
+    // NormalScore branch called vw::transform::applyNormalScoreTransform
+    // unguarded, while the adjacent Log branch already wrapped its call in a
+    // try/catch. applyNormalScoreTransform throws std::invalid_argument if
+    // any point's weight is <= 0 -- reachable in principle from
+    // declusterPolygon's per-point weight formula (weights[i] = (areas[i] /
+    // sumAreas) * n), which is only guarded in aggregate (sumAreas <= 0)
+    // and not per-point, so one point landing on a degenerate zero-area
+    // clipped Voronoi cell could produce weights[i] == 0.0 for that point
+    // alone. Before the fix, that exception propagated straight out of
+    // applyTransform() uncaught -- exactly the failure class Plan 12's
+    // loadFromFile() fix addressed for a different call site.
+    //
+    // A genuine end-to-end trigger (real GOSSAN.DAT/points.csv coordinates
+    // run through the real declusterPolygon Voronoi/GEOS pipeline) was tried
+    // first, per this fix's review guidance, by direct experiment: sweeping
+    // points collinear on a convex-hull edge at shrinking offsets to squeeze
+    // one point's clipped-cell area toward zero. The area does shrink
+    // continuously with the offset, but GEOS's own robustness/precision
+    // guard (a TopologyException on near-duplicate input coordinates) always
+    // triggers first, well before the computed area underflows to an exact
+    // 0.0 -- so no real coordinate set was found that reaches weights[i] ==
+    // 0.0 without GEOS itself already refusing the input. That makes a
+    // geometry-driven trigger numerically unreliable (GEOS-version/platform
+    // dependent) for a deterministic regression test, so this test instead
+    // uses the friend-only access documented on Project (see
+    // Project::TestProject) to set one point's weight to exactly 0.0
+    // directly -- exercising precisely the same applyNormalScoreTransform
+    // throw path, just without depending on luck to reach it via geometry.
+    void normalScoreGuardFailureLeavesDatasetUntouched() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        const double originalFirstValue = project.dataset()->points()[0].values[0];
+
+        // Engineer the degenerate weight applyNormalScoreTransform rejects.
+        project.dataset_->points()[0].weight = 0.0;
+
+        QString error;
+        QVERIFY(!project.applyTransform(vw::transform::TransformKind::NormalScore, 0.0, &error));
+        QVERIFY(!error.isEmpty());
+
+        // Must return false cleanly (not throw out of this call -- an
+        // uncaught exception here would abort the test process instead of
+        // reaching these assertions at all), and leave Project's
+        // dataset/transform state untouched.
+        QCOMPARE(project.dataTransform(), vw::transform::TransformKind::None);
+        QVERIFY(project.normalScoreLookupTable().empty());
+        QCOMPARE(project.dataset()->points()[0].values[0], originalFirstValue);
     }
 
     void applyTransformFailsWithoutADataset() {

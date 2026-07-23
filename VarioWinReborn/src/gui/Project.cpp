@@ -313,8 +313,15 @@ bool Project::applyTransform(vw::transform::TransformKind kind, double logShift,
             for (const auto& p : dataset_->points()) {
                 weights.push_back(p.weight);
             }
-            transformedValues =
-                vw::transform::applyNormalScoreTransform(originalValues_, weights, &lookupTable);
+            try {
+                transformedValues = vw::transform::applyNormalScoreTransform(originalValues_,
+                                                                               weights, &lookupTable);
+            } catch (const std::exception& e) {
+                if (errorMessage) {
+                    *errorMessage = QString::fromStdString(e.what());
+                }
+                return false;
+            }
             break;
         }
     }

@@ -85,12 +85,15 @@ public:
     // transform to the dataset's active value column, in place. See
     // vw::transform::applyLogTransform/applyNormalScoreTransform for the
     // exact algorithms. Returns false without effect if hasDataset() is
-    // false, or (Log only) if any value + logShift <= 0 for any point (fills
-    // errorMessage with the offending point/value -- nothing is mutated on
-    // failure, computed into a local buffer first). Normal-Score always
-    // succeeds if a dataset is loaded -- it uses each point's CURRENT weight
-    // (1.0 if no declustering has run yet, else the declustered weight),
-    // per the design doc's declustering-interaction rationale. On success,
+    // false, or if the underlying transform throws std::invalid_argument:
+    // for Log, any value + logShift <= 0 for any point; for NormalScore, any
+    // point's CURRENT weight (1.0 if no declustering has run yet, else the
+    // declustered weight, per the design doc's declustering-interaction
+    // rationale) is <= 0 -- e.g. a degenerate zero-area Voronoi cell from
+    // polygonal declustering. Either way errorMessage is filled with the
+    // offending point/value and nothing is mutated on failure (computed into
+    // a local buffer first, guarded by try/catch around the throwing call).
+    // On success,
     // resets any computed variogram (the values it was computed from just
     // changed) and emits the EXISTING datasetChanged()/variogramChanged()
     // signals -- no new signal is introduced.
@@ -157,6 +160,15 @@ public:
     // converted into a false return with errorMessage set -- it never
     // propagates out of this call.
     bool loadFromFile(const QString& path, QString* errorMessage = nullptr);
+
+    // Test-only access to internal state that has no legitimate public
+    // mutator: TestProject uses this to engineer a degenerate (<= 0) point
+    // weight directly, exercising Project::applyTransform's NormalScore
+    // exception-safety guard without depending on coaxing an exact-zero-area
+    // Voronoi cell out of declusterPolygon's floating-point geometry (found,
+    // by direct experiment, to be numerically unreliable to hit exactly --
+    // see the regression test for details).
+    friend class TestProject;
 
 signals:
     void datasetChanged();
