@@ -884,3 +884,57 @@ Execution mode: strictly sequential (2 tasks: Task1 core LM fix blocks Task2 GUI
 ## flagged in Plan 8, more precisely diagnosed in Plan 10, left as a known follow-up ever since)
 ## -- both internally (a new stalled field, gradient-norm criterion) and in the GUI status text
 ## a user actually sees.
+
+# Plan 19: VarioWinReborn 3D Support — Phase 1 (Core Data Model & Math) — Progress Ledger
+
+Plan: docs/superpowers/plans/2026-07-24-variowin-reborn-3d-core.md
+Design: docs/superpowers/specs/2026-07-24-variowin-reborn-3d-core-design.md
+7 tasks, strictly sequential (data model blocks everything else). Adds an optional Z coordinate
+to the existing point type rather than a parallel 3D type hierarchy, so every 2D code path/test
+stays untouched. Explicitly out of scope: 3D grid visualization (own future design pass),
+free-rotation 3D anisotropic auto-fit (no clean cos2theta analogue for 3 simultaneous rotation
+angles), 3D polygonal declustering (GEOS is a hard 2D wall), Surfer .GRD 3D export (format
+itself doesn't support it).
+Fable review: GO. Independently re-derived GSLIB's setrot.f 3-angle rotation construction from
+memory (cross-checked against the widely-replicated GeostatsPy port) and confirmed the plan's
+Task 4 matches real GSLIB exactly on every point flagged for verification -- alpha=90-ang1,
+beta=-ang2 (the specific negation most needing verification, confirmed correct), theta=ang3, all
+nine rotation-matrix entries, application order, and exact 2D reduction at ang2=ang3=0.
+Independently recomputed the plan's hand-worked numeric example from scratch and got matching
+values to 5 decimal places. All other test arithmetic (Task 3 direction/lag-bin cases, Task 6
+declustering weights, Task 7 export substrings) independently re-derived and confirmed correct.
+2 non-blocking fixes applied before implementation: (1) Task 3's "Interfaces" section claimed no
+positional DirectionalParams call sites exist anywhere in the codebase -- false (~40 exist);
+corrected to match the accurate DataPoint::z reasoning, the underlying field-placement decision
+was already correct so this had zero functional impact; (2) a real integration gap -- Task 2
+makes 3D datasets loadable through the GUI one task before Task 3's 3D-aware direction UI exists,
+and Project::computeVariogram had no try/catch around computeExperimentalVariogram, so loading a
+3D dataset then clicking "Compute" on the existing (2D-only) Variogram tab would hit Task 3's new
+std::invalid_argument uncaught, crashing the app -- added a new Task 3 step guarding
+Project::computeVariogram with a try/catch, closing the gap before it could be shipped even
+transiently.
+Execution mode: strictly sequential (7 tasks: data model -> GeoEAS Z-column GUI -> 3D direction/
+variogram computation -> 3D rotation math -> fixed-angle 3D auto-fit -> 3D cell declustering ->
+GSLIB export)
+- Task 1: complete (commit 3ea8159, DataPoint::z + Dataset::is3D() + strict mixed-2D/3D
+  rejection). Review: Spec byte-for-byte compliant, Task quality approved, no Critical/High
+  issues. Reviewer independently verified per-test-slot output (not just aggregate pass/fail),
+  confirmed the mixed-dimensionality validation genuinely scans every point in both orderings
+  (not an off-by-one/first-point-only bug), confirmed is3D() semantics are "every point has z"
+  not "any point has z", confirmed z's trailing field placement is safe against every real
+  DataPoint{} call site in the tree (grepped, not assumed). 1 Important finding: is3D() only
+  checked points_.front(), trusting a construction-time invariant that Dataset's pre-existing
+  mutable points() accessor could silently violate later with no error raised -- currently
+  unexploited (zero real call sites do this yet) but every later task in this plan depends on
+  is3D() staying trustworthy. Fixed in commit cdaa16f: is3D() now does a genuine O(n) scan
+  (reusing the same helper the constructor already uses for validation), throwing
+  std::invalid_argument on a detected mismatch to match the constructor's own established
+  exception convention. Re-review: independently reproduced the ORIGINAL bug by tracing the old
+  .front()-only code against the new test's exact setup (confirmed it would have silently
+  returned false -- wrong and unflagged -- for a dataset that was actually still 2/3 3D),
+  confirmed the fix's convention matches the constructor's precedent, confirmed O(1)->O(n) is a
+  non-issue since zero production call sites exist yet (only the new task's own test uses
+  is3D()). Independently rebuilt and reran ctest on both platforms at every stage: 29/29.
+
+## Plan 19 status: IN PROGRESS. Task 1/7 complete and closed. Proceeding to Task 2 (GeoEAS
+## Z-column GUI wiring).
