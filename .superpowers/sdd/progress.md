@@ -319,3 +319,27 @@ Execution mode: strictly sequential (3 tasks, shared files: Task1 blocks Task2 b
   "dataset" JSON value degrades to a less-specific "file not found at \"\"" message rather than a
   "malformed dataset section" message. None blocking, none affecting Task 3's interface
   (saveToFile/loadFromFile signatures confirmed exact match to what Task 3 needs).
+- Task 3: complete (commit 2c30354, Save/Open Project toolbar actions + refreshFromProject() on
+  DataTabWidget/VariogramTabWidget/ModelTabWidget). Implementer found and fixed a real bug in
+  the brief's own suggested ModelTabWidget::refreshFromProject() code (dangling reference:
+  addStructure() inside the loop triggers rebuildModel()->setModel(), reassigning the same
+  storage being iterated by reference) via a before-the-loop snapshot; reviewer independently
+  reproduced the bug by reverting to the brief's literal code and confirmed the fix is necessary
+  and correct. Review: Spec fully compliant. 1 Important finding: loadFromFile's non-atomic
+  dataset->decluster->variogram->model replay could leave Project and the GUI silently out of
+  sync on a partial failure, and an exception from a malformed .vwproj's degenerate numLags was
+  UNCAUGHT and would have propagated out of MainWindow::openProject(), crashing the app --
+  fixed in commit 964355c (try/catch around the three throw-capable replay call sites in
+  loadFromFile, MainWindow::openProject() now calls all three tabs' refreshFromProject()
+  unconditionally on both success and failure). Re-review: fix reviewer checked out pre-fix
+  commit 2c30354 into an isolated worktree, built only the new test against the UNFIXED code,
+  and confirmed it crashes with an actual uncaught C++ exception (MSVC SEH 0xE06D7363) --
+  proving the regression test targets a real pre-fix crash, not a hypothetical. Approved, no
+  remaining Critical/Important issues. 26/26 passing on BOTH Windows and Linux throughout.
+  Several Minor findings from Tasks 2/3 (loadFromFile length, weak assertion coverage in new
+  widget tests, modelTypeFromString silently accepting "nugget", vector-load field-name lost in
+  refreshFromProject's status text, etc.) carried forward, not fixed, for the final whole-branch
+  review to triage.
+
+## Plan 12 status: task loop COMPLETE (3/3 tasks, all reviewed clean, one Important fix applied
+## and re-reviewed). Proceeding to final whole-branch review before reporting done.
