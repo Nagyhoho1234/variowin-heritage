@@ -341,5 +341,29 @@ Execution mode: strictly sequential (3 tasks, shared files: Task1 blocks Task2 b
   refreshFromProject's status text, etc.) carried forward, not fixed, for the final whole-branch
   review to triage.
 
-## Plan 12 status: task loop COMPLETE (3/3 tasks, all reviewed clean, one Important fix applied
-## and re-reviewed). Proceeding to final whole-branch review before reporting done.
+## Final review (Opus): Approve with warnings, no Critical/High issues. Independently rebuilt
+## and re-ran 26/26 on both platforms, independently re-verified both prior fixes (dangling-
+## reference snapshot, try/catch+unconditional-refresh) present and correct in current source
+## (not just trusted from reports), and specifically chased down a scenario the fix didn't
+## explicitly cover -- a partial-load dataset swap leaving VariogramTabWidget's chart stale --
+## and confirmed it's actually fine by construction (datasetChanged/declusterChanged signals
+## drive handleUpstreamDataChanged() to clear the chart before refreshFromProject() runs, so
+## signal ordering already prevents it). All carried-forward Minor findings re-triaged as Low/
+## non-blocking accepted debt (loadFromFile length is the closest to "should fix," recommended
+## as an optional follow-up, not a blocker). One new Low note: numLagsSpin_'s 100-cap could
+## clamp the displayed spin value below a hand-edited project's actual numLags on reopen
+## (display-only, the underlying computed variogram is unaffected).
+
+## Plan 12 status: COMPLETE. 12 plans delivered this session total. Project save/load (.vwproj
+## JSON) now lets a user persist and restore a full session (dataset source, decluster method,
+## variogram compute params, fitted model) without recomputing by hand. Follow-up debt logged
+## above, not blocking: loadFromFile could be split into per-stage helpers; several cosmetic
+## error-message and status-text gaps; a few new tests have room for stronger assertions.
+
+## "Do all" + ideation checklist: auto-fit, experimental surface, polygonal declustering, GDAL
+## I/O, anisotropic fitting, project save/load all DONE. Remaining ideation items: data
+## transforms (normal-score/log), leave-one-out cross-validation, GDAL vector field-picker UI,
+## per-structure/multi-direction auto-fit for anisotropy estimation, polygonal declustering's
+## non-rectangular-hull test gap, Power-model false-convergence-reporting gap. Packaging
+## (Windows + Linux, GEOS/GDAL bundled in both) remains explicitly deferred to the very last
+## step per user instruction.
