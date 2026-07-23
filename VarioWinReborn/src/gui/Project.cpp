@@ -7,6 +7,8 @@
 #include <QJsonObject>
 #include <QJsonParseError>
 
+#include <algorithm>
+
 #include "vw/geometry/polygon_declustering.hpp"
 #include "vw/io/gdal/vector_reader.hpp"
 #include "vw/io/legacy/geoeas_reader.hpp"
@@ -120,7 +122,8 @@ bool Project::loadGeoEas(const QString& path, int xColumn, int yColumn, int valu
     return true;
 }
 
-bool Project::loadVectorFile(const QString& path, QString* errorMessage) {
+bool Project::loadVectorFile(const QString& path, const QString& valueField,
+                              QString* errorMessage) {
     vw::io::gdal::VectorTable table;
     try {
         table = vw::io::gdal::readVectorPoints(path.toStdString());
@@ -131,14 +134,43 @@ bool Project::loadVectorFile(const QString& path, QString* errorMessage) {
         return false;
     }
 
-    if (table.points.empty() || table.points[0].attributes.empty()) {
+    if (table.fieldNames.empty()) {
         if (errorMessage) {
-            *errorMessage = "No usable attribute field found to use as the value column.";
+            *errorMessage = "No usable numeric attribute field found to use as the value column.";
         }
         return false;
     }
 
-    const std::string valueFieldName = table.points[0].attributes[0].first;
+    std::string valueFieldName;
+    if (valueField.isEmpty()) {
+        // No field specified: auto-select only when there is exactly one
+        // numeric field, matching this method's original single-field
+        // behavior. With MORE than one, silently picking the first one is
+        // exactly the bug this parameter exists to close -- refuse instead
+        // and tell the caller to pick one (the GUI does this via
+        // peekVectorFieldNames() + an inline picker; see DataTabWidget).
+        if (table.fieldNames.size() > 1) {
+            if (errorMessage) {
+                *errorMessage = QString("File has %1 numeric fields; specify which one to use "
+                                         "as the value column.")
+                                     .arg(table.fieldNames.size());
+            }
+            return false;
+        }
+        valueFieldName = table.fieldNames[0];
+    } else {
+        valueFieldName = valueField.toStdString();
+        const bool exists = std::find(table.fieldNames.begin(), table.fieldNames.end(),
+                                       valueFieldName) != table.fieldNames.end();
+        if (!exists) {
+            if (errorMessage) {
+                *errorMessage =
+                    "Field \"" + valueField + "\" not found among this file's numeric fields.";
+            }
+            return false;
+        }
+    }
+
     std::vector<vw::DataPoint> points;
     points.reserve(table.points.size());
     for (const auto& p : table.points) {
@@ -180,6 +212,7 @@ bool Project::loadVectorFile(const QString& path, QString* errorMessage) {
     normalScoreLookupTable_.clear();
     datasetSourceKind_ = DatasetSourceKind::Vector;
     datasetSourcePath_ = path;
+    vectorValueField_ = QString::fromStdString(valueFieldName);
     declusterMethod_ = DeclusterMethod::None;
     lastCellDeclusterParams_.reset();
     lastComputeParams_.reset();
@@ -358,6 +391,7 @@ bool Project::saveToFile(const QString& path, QString* errorMessage) const {
             datasetObj["geoEasColumns"] = cols;
         } else {
             datasetObj["loader"] = "vector";
+            datasetObj["vectorValueField"] = vectorValueField_;
         }
         root["dataset"] = datasetObj;
     }
@@ -475,7 +509,8 @@ bool Project::loadFromFile(const QString& path, QString* errorMessage) {
             ok = loadGeoEas(sourcePath, cols.value("x").toInt(), cols.value("y").toInt(),
                              cols.value("value").toInt(), &loadError);
         } else if (loader == "vector") {
-            ok = loadVectorFile(sourcePath, &loadError);
+            ok = loadVectorFile(sourcePath, datasetObj.value("vectorValueField").toString(),
+                                 &loadError);
         } else {
             if (errorMessage) {
                 *errorMessage = "Unknown dataset loader \"" + loader + "\" in project file: " + path;
@@ -620,6 +655,23 @@ QStringList peekGeoEasVariableNames(const QString& path, QString* errorMessage) 
         QStringList names;
         names.reserve(static_cast<int>(table.variableNames.size()));
         for (const auto& name : table.variableNames) {
+            names.push_back(QString::fromStdString(name));
+        }
+        return names;
+    } catch (const std::exception& e) {
+        if (errorMessage) {
+            *errorMessage = QString::fromStdString(e.what());
+        }
+        return {};
+    }
+}
+
+QStringList peekVectorFieldNames(const QString& path, QString* errorMessage) {
+    try {
+        auto table = vw::io::gdal::readVectorPoints(path.toStdString());
+        QStringList names;
+        names.reserve(static_cast<int>(table.fieldNames.size()));
+        for (const auto& name : table.fieldNames) {
             names.push_back(QString::fromStdString(name));
         }
         return names;

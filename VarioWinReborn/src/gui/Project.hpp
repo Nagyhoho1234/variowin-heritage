@@ -39,14 +39,27 @@ public:
                      QString* errorMessage = nullptr);
 
     // Loads points from a GDAL/OGR-supported vector file (SHP, GeoPackage,
-    // or CSV with auto-detected X/Y columns). The value column is the first
-    // non-geometry attribute field found (no manual field picker in this
-    // version). Returns false (and fills errorMessage if non-null) on
-    // failure; on success, behaves exactly like loadGeoEas -- replaces the
-    // dataset, resets declusterResult_/variogram_ (NOT model_ -- loadGeoEas
-    // doesn't touch it either; a user may want to keep the same model shape
-    // across a data reload, per Project.cpp's existing documented rationale).
-    bool loadVectorFile(const QString& path, QString* errorMessage = nullptr);
+    // or CSV with auto-detected X/Y columns). `valueField` selects which
+    // numeric attribute field becomes the dataset's value column; pass an
+    // empty QString to auto-select when the file has exactly one numeric
+    // field (matching this method's original single-numeric-field behavior
+    // -- existing callers that never specify a field keep working
+    // unchanged). If the file has MORE than one numeric field and
+    // `valueField` is empty, this returns false with an errorMessage asking
+    // the caller to specify one explicitly -- it no longer silently picks
+    // the first field found (see
+    // docs/superpowers/specs/2026-07-23-variowin-reborn-gdal-field-picker-design.md
+    // for why: this was a real, verified bug). Use peekVectorFieldNames()
+    // below to discover the available fields before calling this. Returns
+    // false (and fills errorMessage if non-null) on any other failure
+    // (unreadable file, no numeric fields at all, an unrecognized
+    // valueField); on success, behaves exactly like loadGeoEas -- replaces
+    // the dataset, resets declusterResult_/variogram_ (NOT model_ --
+    // loadGeoEas doesn't touch it either; a user may want to keep the same
+    // model shape across a data reload, per Project.cpp's existing
+    // documented rationale).
+    bool loadVectorFile(const QString& path, const QString& valueField = QString(),
+                         QString* errorMessage = nullptr);
 
     bool hasDataset() const { return dataset_.has_value(); }
     const vw::Dataset* dataset() const { return dataset_ ? &*dataset_ : nullptr; }
@@ -119,6 +132,12 @@ public:
     int geoEasYColumn() const { return geoEasYColumn_; }
     int geoEasValueColumn() const { return geoEasValueColumn_; }
 
+    // Only meaningful when datasetSourceKind() == Vector: the numeric
+    // attribute field name used as the value column, either auto-selected
+    // (single-numeric-field file) or explicitly chosen via loadVectorFile's
+    // valueField parameter.
+    QString vectorValueField() const { return vectorValueField_; }
+
     DeclusterMethod declusterMethod() const { return declusterMethod_; }
     // Returns nullptr unless declusterMethod() == Cell.
     const vw::geometry::CellDeclusterParams* lastCellDeclusterParams() const {
@@ -187,6 +206,7 @@ private:
     int geoEasXColumn_ = 0;
     int geoEasYColumn_ = 0;
     int geoEasValueColumn_ = 0;
+    QString vectorValueField_;
 
     DeclusterMethod declusterMethod_ = DeclusterMethod::None;
     std::optional<vw::geometry::CellDeclusterParams> lastCellDeclusterParams_;
@@ -203,3 +223,11 @@ private:
 // data rows — used to populate column pickers before a full load. Returns an
 // empty list (and fills errorMessage if non-null) on failure.
 QStringList peekGeoEasVariableNames(const QString& path, QString* errorMessage = nullptr);
+
+// Reads just the numeric attribute field names of a GDAL/OGR-supported
+// vector file, without building a full Dataset -- used to populate the
+// value-field picker before a full load, mirroring
+// peekGeoEasVariableNames()'s role for GeoEAS files. Returns an empty list
+// (and fills errorMessage if non-null) on failure or if the file has no
+// numeric fields.
+QStringList peekVectorFieldNames(const QString& path, QString* errorMessage = nullptr);

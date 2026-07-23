@@ -248,7 +248,7 @@ void DataTabWidget::browseAndLoadVectorFile() {
     }
 
     QString error;
-    const bool ok = project_->loadVectorFile(path, &error);
+    const bool ok = project_->loadVectorFile(path, QString(), &error);
     if (!ok) {
         statusLabel_->setText("Load failed: " + error);
         return;
