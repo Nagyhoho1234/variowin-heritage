@@ -445,3 +445,30 @@ Execution mode: strictly sequential (3 tasks: Task1 OK solver blocks Task2 LOOCV
 
 ## Plan 13 status: task loop COMPLETE (3/3 tasks, all reviewed clean). Proceeding to final
 ## whole-branch review before reporting done.
+
+## Final review (Opus): Approve, ready to merge. Independently re-derived the kriging math (the
+## subtle by-value-vs-by-reference RHS-vector correctness point specifically checked and
+## confirmed correct), re-verified every carried-forward Minor finding by hand, and took the
+## O(N^4)-worst-case GUI-blocking usability gap (item 6) seriously rather than deferring it:
+## investigated the real cost against the actual 546-point GOSSAN.DAT fixture already in this
+## repo (~6e10 FLOPs in the Debug config this app is built/tested with -- a genuinely realistic
+## multi-minute frozen-GUI risk, not a pessimistic estimate), judged it the first action in the
+## app that could plausibly read as a crash, and fixed it directly: busy cursor + status text
+## restored on every exit path including the catch, no threading (a real redesign, correctly
+## left out of scope) -- commit b80797b. Folded in the carried-forward column-literal cleanup
+## (kCvColumn* constants) in the same commit. Rebuilt and reran 28/28 on both platforms after the
+## fix. Remaining findings all re-triaged Low/accepted debt: residual blocking with no cancel
+## (the per-point loop is embarrassingly parallel, a real future speedup opportunity, not this
+## plan's scope); solveLinearSystem's by-value matrix parameter costs an extra 546x546 copy per
+## solve (perf micro-nit); standardizedError's forced-0.0 zero-variance case (genuinely mitigated
+## by the adjacent raw-Error column); negative-variableIndex's undocumented exception type
+## (unreachable from the GUI, hardcoded to 0); no anisotropic model exercised end-to-end by
+## Task 1's tests (proven not a correctness risk); no override-cursor-balance assertion (the
+## existing test passing without leak/crash already confirms push/pop is paired).
+
+## Plan 13 status: COMPLETE. 13 plans delivered this session total (12 on master, this one via
+## worktree feature/loocv -- merging into master next). Leave-one-out cross-validation now lets
+## a user assess a fitted variogram model's real predictive quality against their own data,
+## grounded in a from-scratch ordinary-kriging solver this codebase didn't have before. Follow-up
+## debt logged above, not blocking: LOOCV's per-point solves could run in parallel for a real
+## speedup; a couple of perf/style/latent-edge-case items.
