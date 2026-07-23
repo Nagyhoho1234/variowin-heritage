@@ -111,6 +111,10 @@ if(WIN32)
     set(_qt_plugin_dir "${_qt_root_dir}/plugins")
     set_tests_properties(MainWindowTest PROPERTIES
         ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH};QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORM_PLUGIN_PATH=${_qt_plugin_dir}/platforms;QT_PLUGIN_PATH=${_qt_plugin_dir}")
+else()
+    # Linux/apt-installed Qt6 already knows its own plugin search paths;
+    # only QT_QPA_PLATFORM needs to be forced to offscreen for headless CI.
+    set_tests_properties(MainWindowTest PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 
 add_executable(test_project test_project.cpp)
@@ -121,6 +125,8 @@ add_test(NAME ProjectTest COMMAND test_project
 if(WIN32)
     set_tests_properties(ProjectTest PROPERTIES
         ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH};QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORM_PLUGIN_PATH=${_qt_plugin_dir}/platforms;QT_PLUGIN_PATH=${_qt_plugin_dir}")
+else()
+    set_tests_properties(ProjectTest PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 
 add_executable(test_data_tab_widget test_data_tab_widget.cpp)
@@ -131,6 +137,8 @@ add_test(NAME DataTabWidgetTest COMMAND test_data_tab_widget
 if(WIN32)
     set_tests_properties(DataTabWidgetTest PROPERTIES
         ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH};QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORM_PLUGIN_PATH=${_qt_plugin_dir}/platforms;QT_PLUGIN_PATH=${_qt_plugin_dir}")
+else()
+    set_tests_properties(DataTabWidgetTest PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 
 add_executable(test_line_chart_widget test_line_chart_widget.cpp)
@@ -140,6 +148,8 @@ add_test(NAME LineChartWidgetTest COMMAND test_line_chart_widget)
 if(WIN32)
     set_tests_properties(LineChartWidgetTest PROPERTIES
         ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH};QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORM_PLUGIN_PATH=${_qt_plugin_dir}/platforms;QT_PLUGIN_PATH=${_qt_plugin_dir}")
+else()
+    set_tests_properties(LineChartWidgetTest PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 
 add_executable(test_variogram_tab_widget test_variogram_tab_widget.cpp)
@@ -150,6 +160,8 @@ add_test(NAME VariogramTabWidgetTest COMMAND test_variogram_tab_widget
 if(WIN32)
     set_tests_properties(VariogramTabWidgetTest PROPERTIES
         ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH};QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORM_PLUGIN_PATH=${_qt_plugin_dir}/platforms;QT_PLUGIN_PATH=${_qt_plugin_dir}")
+else()
+    set_tests_properties(VariogramTabWidgetTest PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 
 add_executable(test_model_tab_widget test_model_tab_widget.cpp)
@@ -160,6 +172,8 @@ add_test(NAME ModelTabWidgetTest COMMAND test_model_tab_widget
 if(WIN32)
     set_tests_properties(ModelTabWidgetTest PROPERTIES
         ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH};QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORM_PLUGIN_PATH=${_qt_plugin_dir}/platforms;QT_PLUGIN_PATH=${_qt_plugin_dir}")
+else()
+    set_tests_properties(ModelTabWidgetTest PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 
 add_executable(test_pixel_map_widget test_pixel_map_widget.cpp)
@@ -169,6 +183,8 @@ add_test(NAME PixelMapWidgetTest COMMAND test_pixel_map_widget)
 if(WIN32)
     set_tests_properties(PixelMapWidgetTest PROPERTIES
         ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH};QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORM_PLUGIN_PATH=${_qt_plugin_dir}/platforms;QT_PLUGIN_PATH=${_qt_plugin_dir}")
+else()
+    set_tests_properties(PixelMapWidgetTest PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 
 add_executable(test_grid_tab_widget test_grid_tab_widget.cpp)
@@ -179,6 +195,8 @@ add_test(NAME GridTabWidgetTest COMMAND test_grid_tab_widget
 if(WIN32)
     set_tests_properties(GridTabWidgetTest PROPERTIES
         ENVIRONMENT "PATH=${_qt_bin_dir};$ENV{PATH};QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORM_PLUGIN_PATH=${_qt_plugin_dir}/platforms;QT_PLUGIN_PATH=${_qt_plugin_dir}")
+else()
+    set_tests_properties(GridTabWidgetTest PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 
 add_executable(test_polygon_declustering test_polygon_declustering.cpp)
