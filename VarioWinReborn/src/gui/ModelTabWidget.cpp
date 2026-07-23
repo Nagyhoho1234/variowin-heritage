@@ -354,6 +354,18 @@ bool ModelTabWidget::runAutoFit() {
     const double maxLag = maxLagSpin_->value();
     const int usableDirections = vw::model::countUsableDirections(*project_->variogram(), maxLag);
 
+    // Auto-fit runs Levenberg-Marquardt synchronously on the GUI thread (this app has no
+    // background-threading infrastructure). It is iteration-bounded, so unlike LOOCV it cannot
+    // run away, but a pathological yet GUI-reachable configuration (many configured directions
+    // x up to numLags=100 lags each x several structures) was measured hitting the full 200-
+    // iteration budget at ~2s (Release) / ~8s (Debug) -- long enough for the window to look
+    // hung. Show a wait cursor and a synchronously-painted status so it does not look crashed,
+    // mirroring runCrossValidation's existing mitigation in this same widget. Every return path
+    // below restores the cursor.
+    statusLabel_->setText("Auto-fitting, please wait...");
+    statusLabel_->repaint(); // force a synchronous paint before the blocking fit below
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+
     if (usableDirections >= vw::model::kMinDirectionsForAnisotropicFit &&
         !isotropicOnlyCheckBox_->isChecked()) {
         vw::model::AutoFitAnisotropicParams params;
@@ -380,6 +392,7 @@ bool ModelTabWidget::runAutoFit() {
         try {
             result = vw::model::autoFitAnisotropic(*project_->variogram(), params);
         } catch (const std::exception& e) {
+            QApplication::restoreOverrideCursor();
             statusLabel_->setText("Auto-fit failed: " + QString::fromStdString(e.what()));
             return false;
         }
@@ -410,6 +423,7 @@ bool ModelTabWidget::runAutoFit() {
                 .arg(result.converged ? "converged" : "stopped")
                 .arg(result.finalCost)
                 .arg(result.iterations));
+        QApplication::restoreOverrideCursor();
         return true;
     }
 
@@ -431,6 +445,7 @@ bool ModelTabWidget::runAutoFit() {
     try {
         result = vw::model::autoFitUnivariate(project_->variogram()->directions()[0], params);
     } catch (const std::exception& e) {
+        QApplication::restoreOverrideCursor();
         statusLabel_->setText("Auto-fit failed: " + QString::fromStdString(e.what()));
         return false;
     }
@@ -474,6 +489,7 @@ bool ModelTabWidget::runAutoFit() {
             .arg(result.converged ? "converged" : "stopped")
             .arg(result.finalCost)
             .arg(result.iterations));
+    QApplication::restoreOverrideCursor();
     return true;
 }
 
