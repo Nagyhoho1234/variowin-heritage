@@ -367,3 +367,44 @@ Execution mode: strictly sequential (3 tasks, shared files: Task1 blocks Task2 b
 ## non-rectangular-hull test gap, Power-model false-convergence-reporting gap. Packaging
 ## (Windows + Linux, GEOS/GDAL bundled in both) remains explicitly deferred to the very last
 ## step per user instruction.
+
+## Process note (2026-07-23): user asked to implement remaining ideation items in parallel where
+## independent. Plan 13 (LOOCV, this plan) and Plan 14 (Data Transforms, not yet started) touch
+## disjoint files (LOOCV: new vw_model files + ModelTabWidget; Transforms: DataTabWidget +
+## Project + vw_types dataset + GSLIB export), so each runs in its own git worktree on its own
+## feature branch to allow genuinely concurrent implementer/reviewer dispatches without working-
+## tree or build-directory races. This ledger section (in the feature/loocv worktree) tracks
+## Plan 13 task-by-task; it merges into master's canonical progress.md when the branch merges.
+
+# Plan 13: Leave-One-Out Cross-Validation — Progress Ledger
+
+Plan: docs/superpowers/plans/2026-07-23-variowin-reborn-loocv.md
+Design: docs/superpowers/specs/2026-07-23-variowin-reborn-loocv-design.md
+Worktree: C:\claude-variowin-loocv-wt (branch feature/loocv, created at commit a6c9a49)
+Feasibility investigation: ordinary kriging did not exist anywhere in the codebase before this
+plan (confirmed via Grep, zero hits); the original 1996 DOS VarioWin never had cross-validation
+either (confirmed via string extraction from all 4 original .EXEs + HISTORY.TXT -- its "CROSS"
+references are all bivariate cross-variography, unrelated). LOOCV here is grounded in the
+standard geostatistical OK-based definition, not a legacy port. The prerequisite kriging solver
+turned out small enough to fold into this plan as Task 1 rather than needing a separate blocking
+plan.
+Matrix formulation: semivariance-direct (Gamma*lambda=gamma0 + Lagrange multiplier), not the
+covariance-converted form -- chosen because Power-type structures have no finite total sill, so
+C=sill_total-gamma(h) doesn't generally hold for every model type this app supports.
+Execution mode: strictly sequential (3 tasks: Task1 OK solver blocks Task2 LOOCV blocks Task3 GUI)
+- Task 1: complete (commit 9b30a2a, ordinaryKrigingEstimate -- semivariance-direct OK with
+  Lagrange multiplier, brute-force point-at-a-time, reuses VariogramModel::evaluate(dx,dy) from
+  Plan 11, new OrdinaryKrigingTest ctest target explicitly authorized by this plan's brief).
+  Review: Spec fully compliant (byte-for-byte match to brief), Task quality approved, no
+  Critical/Important issues. Reviewer independently re-derived the hand-computed 3-point
+  spherical ground-truth example from scratch using exact fractions (catching that a first
+  truncated-decimal pass disagreed by ~7e-7, confirming the exact-fraction derivation was
+  necessary and correct), proved evaluate(dx,dy)'s symmetry guarantees a symmetric Gamma matrix
+  under anisotropy, and hand-traced both the duplicate-location (throws, correctly singular) and
+  single-neighbor (exact interpolation, zero variance) edge cases. Independently rebuilt and
+  reran ctest on both platforms from the worktree's own build dirs: 27/27 (26 pre-existing + new
+  OrdinaryKrigingTest). 2 Minor/suggestion notes carried forward: no anisotropic model exercised
+  end-to-end by the 5 tests (proven not a correctness risk given the symmetry argument, just a
+  brief test-design gap); a negative variableIndex would surface as an undocumented
+  std::out_of_range instead of the documented exception pair (latent API-misuse edge case, not
+  exercised by any brief-mandated test).
