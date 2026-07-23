@@ -156,11 +156,16 @@ private slots:
     }
 
     void normalScoreTransformThrowsOnNonPositiveWeight() {
-        // A single zero weight among otherwise-valid weights must throw
-        // rather than silently driving the Hazen plotting position toward
-        // 0/1/0-over-0 and propagating NaN/Inf out of inverseNormalCdf.
+        // A zero weight must throw rather than silently driving the Hazen
+        // plotting position out of the open interval (0,1) and propagating
+        // NaN/Inf out of inverseNormalCdf. The zero is placed FIRST on
+        // purpose: pre-guard, the smallest-value group would get
+        // p = (0 + 0.5*0)/totalWeight = 0.0 exactly, and inverseNormalCdf(0.0)
+        // evaluates sqrt(-2*log(0)) = +inf -> a non-finite result. (A zero in
+        // an interior position would instead land on a still-valid p, so it
+        // would not have demonstrated the pre-guard failure this test targets.)
         const std::vector<double> values = {10.0, 20.0, 30.0};
-        const std::vector<double> weights = {1.0, 0.0, 1.0};
+        const std::vector<double> weights = {0.0, 1.0, 1.0};
         QVERIFY_THROWS_EXCEPTION(
             std::invalid_argument, vw::transform::applyNormalScoreTransform(values, weights));
     }
