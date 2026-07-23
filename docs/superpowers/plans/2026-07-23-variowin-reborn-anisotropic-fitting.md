@@ -305,12 +305,18 @@ Add to `VarioWinReborn/tests/test_model_tab_widget.cpp`, inside `TestModelTabWid
         // an anisotropic model must disagree between an East-aligned
         // direction (near its major axis) and a North direction (near its
         // minor axis) at the same distance, unlike an isotropic model.
+        // Exact-match on the full series name, not substring containment --
+        // "Model 90" contains the character "0", so a naive
+        // s.name.contains("Model") && s.name.contains("0") check would
+        // false-match BOTH directions against the "east" branch (an actual
+        // bug an external review caught in this exact test before it was
+        // ever run: it would have failed against fully-correct code).
         double eastModelY = 0.0, northModelY = 0.0;
         for (const auto& s : chart->series()) {
-            if (s.name.contains("Model") && s.name.contains("0")) {
+            if (s.name == "Model 0") {
                 eastModelY = s.points.size() > 1 ? s.points[1].y() : 0.0;
             }
-            if (s.name.contains("Model") && s.name.contains("90")) {
+            if (s.name == "Model 90") {
                 northModelY = s.points.size() > 1 ? s.points[1].y() : 0.0;
             }
         }
@@ -467,10 +473,14 @@ void ModelTabWidget::refreshChart() {
 ```
 
 (The fit-score table's own loop already iterates every direction via `project_->variogram()->
-directions()` — Plan 5 already made it multi-direction-aware, unlike the chart. Leave it
-untouched; only the chart-series-building portion above changes. `#include <cmath>` needed for
-`std::cos`/`std::sin` if not already present via a transitive include — check the current
-includes list first.)
+directions()` — Plan 5 already made it multi-direction-aware, unlike the chart. It does not
+consume `maxLag` or anything else computed in the chart-building section above, so leaving it
+untouched is safe — confirmed by reading the real current file before this plan was finalized.
+Only the chart-series-building portion above changes.
+
+**`#include <cmath>` is required and is NOT currently present** in `ModelTabWidget.cpp` (only
+`<algorithm>` is, for the pre-existing `std::max` call) — confirmed by reading the real file.
+Add `#include <cmath>` to the includes block; without it, `std::cos`/`std::sin` won't compile.)
 
 - [ ] **Step 6: Build and test on Windows, then Linux**
 
