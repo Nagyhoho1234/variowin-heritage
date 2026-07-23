@@ -38,15 +38,20 @@ re-derived):**
   own existing Power fallback.
 - **GUI: the existing single "Auto-fit" button automatically uses the new anisotropic path once
   enough directions are configured**, falling back to today's isotropic single-direction behavior
-  otherwise — no new button, no new toggle, matching how the same tab's chart/fit-score table
-  already scale automatically with however many directions are configured.
+  otherwise — no new button, matching how the same tab's chart/fit-score table already scale
+  automatically with however many directions are configured. **One new `isotropicOnlyCheckBox_`
+  toggle lets the user override that automatic choice**, forcing the isotropic single-direction
+  path even when 3+ directions are configured (per project-owner request after initial review),
+  for cases where a simpler/more conservative model is wanted despite having enough data for
+  anisotropy.
 
 **Architecture:** All new code lives in the already-existing `vw_model` module, in the
 already-existing `auto_fit.cpp`/`auto_fit.hpp` files, alongside `autoFitUnivariate` — no new CMake
 target, no new dependency, no new files. `ModelTabWidget::runAutoFit()` is extended (not replaced)
 to pick between the two auto-fit functions based on how many usable directions the project's
-computed variogram has; no new GUI widgets are needed since Plan 11 already added the Minor
-Range/Angle columns this plan writes fitted values into.
+computed variogram has AND whether the user has forced isotropic-only fitting via the one new
+`isotropicOnlyCheckBox_` widget added to the Model tab; no new fitted-value GUI widgets are needed
+since Plan 11 already added the Minor Range/Angle columns this plan writes fitted values into.
 
 ## Global Constraints
 
@@ -642,12 +647,22 @@ git commit -m "feat(model): add autoFitAnisotropic (multi-direction LM fit for a
 - Consumes: Task 1's `vw::model::autoFitAnisotropic`, `vw::model::AutoFitAnisotropicParams`,
   `vw::model::countUsableDirections`, `vw::model::kMinDirectionsForAnisotropicFit`.
 - Modifies: `ModelTabWidget::runAutoFit()`'s existing body (public slot signature unchanged — same
-  `bool runAutoFit()`, no new widgets, since Plan 11 already added the Minor Range/Angle columns
-  this task writes into).
+  `bool runAutoFit()`; the Minor Range/Angle columns already exist from Plan 11 and are still what
+  this task writes fitted values into).
+- Produces: one new private member, `QCheckBox* isotropicOnlyCheckBox_` (objectName
+  `"isotropicOnlyCheckBox"`, matching this file's existing `findChild`-by-objectName convention for
+  `nuggetSpin_`/`maxLagSpin_`/`structureTable_`/etc.), added to `ModelTabWidget.hpp`'s private
+  section and constructed/wired into the existing button row alongside `autoFitButton_` in
+  `ModelTabWidget.cpp`'s constructor. Read (not consumed by other files) by `runAutoFit()`'s
+  decision logic below.
 
 - [ ] **Step 1: Write the failing tests**
 
-Add these two test methods to `VarioWinReborn/tests/test_model_tab_widget.cpp`, inside
+Add `#include <QCheckBox>` to `VarioWinReborn/tests/test_model_tab_widget.cpp`'s existing include
+block at the top of the file, alongside the existing `#include <QComboBox>`/`#include
+<QDoubleSpinBox>`/etc. (needed for the new test's `findChild<QCheckBox*>` below).
+
+Add these three test methods to `VarioWinReborn/tests/test_model_tab_widget.cpp`, inside
 `TestModelTabWidget`, right after the existing `autoFitUpdatesSpinBoxesTowardBetterFit` test:
 
 ```cpp
@@ -704,21 +719,111 @@ Add these two test methods to `VarioWinReborn/tests/test_model_tab_widget.cpp`, 
                 qAbs(angleSpin->value() - 10.0) > 0.01);
         QVERIFY(project.hasModel());
     }
+
+    void autoFitForcedIsotropicWhenIsotropicOnlyCheckedDespiteThreeOrMoreDirections() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        vw::variogram::ComputeParams vparams;
+        vparams.lagSpacing = 200.0;
+        vparams.numLags = 8;
+        // Same 3 directions as autoFitUsesAnisotropicPathWithThreeOrMoreDirections above --
+        // proves the anisotropic path WOULD run here too (enough directions are configured) if
+        // not for the checkbox forcing isotropic-only below.
+        vparams.directions = {vw::variogram::DirectionalParams{0.0, 22.5},
+                               vw::variogram::DirectionalParams{60.0, 22.5},
+                               vw::variogram::DirectionalParams{120.0, 22.5}};
+        QVERIFY(project.computeVariogram(vparams));
+
+        ModelTabWidget widget(&project);
+        widget.addStructure();
+        auto* table = widget.findChild<QTableWidget*>("structureTable");
+        auto* minorRangeSpin = qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 3));
+        auto* angleSpin = qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 4));
+        minorRangeSpin->setValue(50.0); // deliberately different from Sill/Range's fitted value --
+                                         // proves the forced-isotropic branch actively overwrites
+                                         // it to declare true isotropy, not just happens to agree
+        angleSpin->setValue(10.0);      // deliberately non-zero, same reason
+
+        auto* isotropicOnlyCheckBox = widget.findChild<QCheckBox*>("isotropicOnlyCheckBox");
+        QVERIFY(isotropicOnlyCheckBox != nullptr);
+        QVERIFY(!isotropicOnlyCheckBox->isChecked()); // unchecked by default -- preserves the
+                                                       // existing automatic behavior (including
+                                                       // both tests above) for every caller that
+                                                       // never touches the checkbox
+        isotropicOnlyCheckBox->setChecked(true);
+
+        QVERIFY(widget.runAutoFit());
+
+        QVERIFY(project.hasModel());
+        const auto& structure = project.model()->structures()[0];
+        // The forced-isotropic branch declares TRUE isotropy explicitly: rangeMinor is synced to
+        // the freshly fitted rangeMajor and angleDeg is reset to 0 -- proving the checkbox
+        // actually suppressed the anisotropic path (which, per the test above using these same 3
+        // directions, would otherwise have moved Minor Range/Angle away from an isotropic state),
+        // not just that it exists as an inert widget.
+        QCOMPARE(structure.rangeMinor, structure.rangeMajor);
+        QCOMPARE(structure.angleDeg, 0.0);
+        QCOMPARE(minorRangeSpin->value(), structure.rangeMajor);
+        QCOMPARE(angleSpin->value(), 0.0);
+    }
 ```
 
 - [ ] **Step 2: Run tests to verify they fail (or pass vacuously)**
 
 Run: `cmake --build VarioWinReborn/build --target test_model_tab_widget`
-Before Step 4's change, `autoFitFallsBackToIsotropicWithFewerThanThreeDirections` already passes
-(current behavior never touches Minor Range/Angle regardless of direction count) but
+Before Step 3/Step 4's changes, this FAILS TO COMPILE — `widget.findChild<QCheckBox*>` in the new
+`autoFitForcedIsotropicWhenIsotropicOnlyCheckedDespiteThreeOrMoreDirections` test refers to a
+checkbox that doesn't exist yet. Once Step 3/Step 4 add `isotropicOnlyCheckBox_` (so the test file
+compiles again), the picture is: `autoFitFallsBackToIsotropicWithFewerThanThreeDirections` already
+passes (current behavior never touches Minor Range/Angle regardless of direction count);
 `autoFitUsesAnisotropicPathWithThreeOrMoreDirections` FAILS — the current `runAutoFit()` always
 calls the single-direction isotropic `autoFitUnivariate`, which never writes to Minor Range/Angle,
 so those two spin boxes stay exactly at their deliberately-set pre-fit values (`50.0`/`10.0`) and
-the `QVERIFY(... > 0.01 || ... > 0.01)` fails.
+the `QVERIFY(... > 0.01 || ... > 0.01)` fails; and the new
+`autoFitForcedIsotropicWhenIsotropicOnlyCheckedDespiteThreeOrMoreDirections` FAILS too — checking
+the checkbox has no effect yet on `runAutoFit()`'s decision logic, so the anisotropic path still
+runs and `structure.rangeMinor`/`structure.angleDeg` don't match the asserted isotropic values.
 
-- [ ] **Step 3: Update the doc comment on `runAutoFit()` in `ModelTabWidget.hpp`**
+- [ ] **Step 3: Add the `isotropicOnlyCheckBox_` member and update the doc comment on
+  `runAutoFit()`, both in `ModelTabWidget.hpp`**
 
-Replace:
+Add `class QCheckBox;` to the forward-declaration block at the top of the file, alongside the
+existing `class QDoubleSpinBox;`/`class QTableWidget;`/etc.:
+
+```cpp
+class Project;
+class QCheckBox;
+class QDoubleSpinBox;
+class QTableWidget;
+class QPushButton;
+class QLabel;
+class LineChartWidget;
+```
+
+Add `QCheckBox* isotropicOnlyCheckBox_;` to the private section, right after the existing
+`autoFitButton_` member:
+
+```cpp
+private:
+    Project* project_;
+    QDoubleSpinBox* nuggetSpin_;
+    QTableWidget* structureTable_;
+    QDoubleSpinBox* maxLagSpin_;
+    QPushButton* addButton_;
+    QPushButton* removeButton_;
+    QPushButton* exportButton_;
+    QPushButton* autoFitButton_;
+    QCheckBox* isotropicOnlyCheckBox_;
+    QLabel* statusLabel_;
+    LineChartWidget* chart_;
+    QTableWidget* fitScoreTable_;
+    QPushButton* crossValidateButton_;
+    QTableWidget* cvResultsTable_;
+    QLabel* cvSummaryLabel_;
+};
+```
+
+Then replace the `runAutoFit()` doc comment:
 
 ```cpp
     // Runs Levenberg-Marquardt auto-fit against the first direction of the
@@ -736,18 +841,59 @@ with:
     // type/sill/range/minorRange/angle values as initial guesses, and writes
     // the fitted values back into nuggetSpin_/structureTable_. When the
     // project's computed variogram has at least
-    // vw::model::kMinDirectionsForAnisotropicFit usable directions, fits a
-    // genuine anisotropic model (sill, rangeMajor, rangeMinor, angleDeg per
-    // structure) jointly against ALL of them via autoFitAnisotropic --
-    // writing all four Minor Range/Angle columns, not just Sill/Range.
-    // Otherwise falls back to the original single-direction isotropic
-    // autoFitUnivariate against directions()[0], unchanged from before this
-    // plan (Minor Range/Angle columns untouched). Returns false (nothing
-    // changed) if there is no variogram yet or no structures to fit.
+    // vw::model::kMinDirectionsForAnisotropicFit usable directions AND
+    // isotropicOnlyCheckBox_ is unchecked, fits a genuine anisotropic model
+    // (sill, rangeMajor, rangeMinor, angleDeg per structure) jointly against
+    // ALL of them via autoFitAnisotropic -- writing all four Minor
+    // Range/Angle columns, not just Sill/Range. Otherwise (fewer than
+    // kMinDirectionsForAnisotropicFit usable directions, OR
+    // isotropicOnlyCheckBox_ is checked -- an explicit user override that
+    // always wins regardless of direction count) falls back to the original
+    // single-direction isotropic autoFitUnivariate against directions()[0].
+    // In that fallback case, if isotropicOnlyCheckBox_ was checked, Minor
+    // Range/Angle are additionally reset to declare true isotropy
+    // (rangeMinor = the freshly fitted rangeMajor, angleDeg = 0); if the
+    // fallback instead happened only because there weren't enough usable
+    // directions, Minor Range/Angle are left untouched, unchanged from
+    // before this plan. Returns false (nothing changed) if there is no
+    // variogram yet or no structures to fit.
     bool runAutoFit();
 ```
 
-- [ ] **Step 4: Replace `runAutoFit()`'s body in `ModelTabWidget.cpp`**
+- [ ] **Step 4: Construct and wire the checkbox in `ModelTabWidget.cpp`'s constructor**
+
+Add `#include <QCheckBox>` to the includes at the top of `ModelTabWidget.cpp`, alongside the
+existing `#include <QComboBox>`.
+
+In `ModelTabWidget::ModelTabWidget(...)`, right after the existing `crossValidateButton_ = new
+QPushButton("Cross-Validate", this);` line, add:
+
+```cpp
+    isotropicOnlyCheckBox_ = new QCheckBox("Force isotropic fit", this);
+    isotropicOnlyCheckBox_->setObjectName("isotropicOnlyCheckBox");
+    isotropicOnlyCheckBox_->setToolTip(
+        "When checked, Auto-fit always uses the simpler single-direction isotropic fit, even if "
+        "3+ directions are configured and an anisotropic fit would otherwise be used.");
+```
+
+Then, in the existing `buttonRow` construction, add it right after `autoFitButton_` (before
+`crossValidateButton_`), matching the row's existing left-to-right ordering:
+
+```cpp
+    auto* buttonRow = new QHBoxLayout;
+    buttonRow->addWidget(addButton_);
+    buttonRow->addWidget(removeButton_);
+    buttonRow->addWidget(exportButton_);
+    buttonRow->addWidget(autoFitButton_);
+    buttonRow->addWidget(isotropicOnlyCheckBox_);
+    buttonRow->addWidget(crossValidateButton_);
+```
+
+No `connect(...)` is needed for `isotropicOnlyCheckBox_` — unlike `nuggetSpin_`/the structure-row
+spin boxes, checking/unchecking it doesn't itself change the current model (`rebuildModel()` isn't
+triggered), it only affects what `runAutoFit()` does the next time the user clicks "Auto-fit".
+
+- [ ] **Step 5: Replace `runAutoFit()`'s body in `ModelTabWidget.cpp`**
 
 Replace the entire existing `bool ModelTabWidget::runAutoFit() { ... }` function with:
 
@@ -765,7 +911,8 @@ bool ModelTabWidget::runAutoFit() {
     const double maxLag = maxLagSpin_->value();
     const int usableDirections = vw::model::countUsableDirections(*project_->variogram(), maxLag);
 
-    if (usableDirections >= vw::model::kMinDirectionsForAnisotropicFit) {
+    if (usableDirections >= vw::model::kMinDirectionsForAnisotropicFit &&
+        !isotropicOnlyCheckBox_->isChecked()) {
         vw::model::AutoFitAnisotropicParams params;
         params.initialNugget = nuggetSpin_->value();
         params.maxLag = maxLag;
@@ -858,22 +1005,47 @@ bool ModelTabWidget::runAutoFit() {
     // existing valueChanged connections (set up in addStructure()), so the
     // chart/fit-score table refresh automatically -- no explicit call needed.
 
-    statusLabel_->setText(QString("Auto-fit %1 (cost %2, %3 iterations).")
-                               .arg(result.converged ? "converged" : "stopped")
-                               .arg(result.finalCost)
-                               .arg(result.iterations));
+    if (isotropicOnlyCheckBox_->isChecked()) {
+        // The user explicitly asked for isotropic-only fitting -- unlike the
+        // "fewer than kMinDirectionsForAnisotropicFit usable directions"
+        // fallback (which merely leaves whatever Minor Range/Angle values
+        // were already there untouched), declare TRUE isotropy explicitly so
+        // the table doesn't show a freshly-fit Range next to a stale,
+        // unrelated Minor Range/Angle from an earlier anisotropic fit or
+        // manual edit.
+        for (int row = 0; row < structureTable_->rowCount(); ++row) {
+            auto* rangeSpin =
+                qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnRange));
+            auto* minorRangeSpin = qobject_cast<QDoubleSpinBox*>(
+                structureTable_->cellWidget(row, kColumnMinorRange));
+            auto* angleSpin =
+                qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnAngle));
+            minorRangeSpin->setValue(rangeSpin->value());
+            angleSpin->setValue(0.0);
+        }
+    }
+
+    statusLabel_->setText(
+        QString("Auto-fit%1 %2 (cost %3, %4 iterations).")
+            .arg(isotropicOnlyCheckBox_->isChecked() ? " (isotropic, forced)" : "")
+            .arg(result.converged ? "converged" : "stopped")
+            .arg(result.finalCost)
+            .arg(result.iterations));
     return true;
 }
 ```
 
-No new `#include` is needed — `ModelTabWidget.cpp` already includes `"vw/model/auto_fit.hpp"`,
-which now declares `AutoFitAnisotropicParams`/`autoFitAnisotropic`/`countUsableDirections`/
-`kMinDirectionsForAnisotropicFit` alongside the pre-existing `AutoFitParams`/`autoFitUnivariate`.
-No new member variables are needed in `ModelTabWidget.hpp` — the Minor Range/Angle columns already
-exist (Plan 11) and `kColumnMinorRange`/`kColumnAngle` are already defined as file-local constants
-in `ModelTabWidget.cpp`.
+No new `#include` is needed in `ModelTabWidget.cpp` for `runAutoFit()` itself —
+`ModelTabWidget.cpp` already includes `"vw/model/auto_fit.hpp"`, which now declares
+`AutoFitAnisotropicParams`/`autoFitAnisotropic`/`countUsableDirections`/
+`kMinDirectionsForAnisotropicFit` alongside the pre-existing `AutoFitParams`/`autoFitUnivariate`
+(Step 4 above already added the one new include, `<QCheckBox>`, needed for the checkbox itself). No
+new fitted-value member variables are needed in `ModelTabWidget.hpp` beyond
+`isotropicOnlyCheckBox_` (added in Step 3) — the Minor Range/Angle columns already exist (Plan 11)
+and `kColumnMinorRange`/`kColumnAngle` are already defined as file-local constants in
+`ModelTabWidget.cpp`.
 
-- [ ] **Step 5: Build and test on Windows, then Linux**
+- [ ] **Step 6: Build and test on Windows, then Linux**
 
 Windows: `cmake --build VarioWinReborn/build --config Debug && ctest --test-dir VarioWinReborn/build -C Debug --output-on-failure -R ModelTabWidgetTest`
 Linux: `wsl -e bash -c "cd /mnt/c/claude-variowin/VarioWinReborn && cmake --build build-linux -j\$(nproc) --target test_model_tab_widget && cd build-linux && ctest --output-on-failure -R ModelTabWidgetTest"`
@@ -884,11 +1056,11 @@ Windows: `cmake --build VarioWinReborn/build --config Debug && ctest --test-dir 
 Linux: `wsl -e bash -c "cd /mnt/c/claude-variowin/VarioWinReborn && cmake --build build-linux -j\$(nproc) && cd build-linux && ctest --output-on-failure"`
 Expected on both: `100% tests passed, 0 tests failed out of 28`.
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 7: Commit**
 
 ```bash
 git add VarioWinReborn/src/gui/ModelTabWidget.hpp VarioWinReborn/src/gui/ModelTabWidget.cpp VarioWinReborn/tests/test_model_tab_widget.cpp
-git commit -m "feat(gui): Auto-fit uses all configured directions for anisotropy when >=3 available"
+git commit -m "feat(gui): Auto-fit uses all configured directions for anisotropy when >=3 available, with isotropic-only override checkbox"
 ```
 
 ---
@@ -898,12 +1070,16 @@ git commit -m "feat(gui): Auto-fit uses all configured directions for anisotropy
 **Spec coverage:** design doc's angle parameterization (`cos 2θ`/`sin 2θ` via `atan2`, and why),
 minimum-3-usable-directions requirement, residual concatenation using `evaluate(dx,dy)` with no
 extra per-direction weighting, Power's isotropic-only fit staying unchanged, and the "extend the
-existing Auto-fit button, no new button/toggle" GUI decision are all implemented by name.
+existing Auto-fit button, no new button" GUI decision are all implemented by name. Per the
+project owner's post-review request, one new `isotropicOnlyCheckBox_` toggle additionally lets the
+user force the isotropic single-direction path even when 3+ directions are configured, overriding
+the automatic choice.
 
 **Placeholder scan:** none — every step has complete, compilable code, including the full
 `autoFitAnisotropic`/`countUsableDirections`/`buildModelAniso`/`computeResidualsAniso`/
 `computeJacobianAniso` implementations and `ModelTabWidget::runAutoFit()`'s complete replacement
-body (both the new anisotropic branch and the preserved isotropic fallback branch).
+body (the anisotropic branch, the preserved isotropic fallback branch, and the
+`isotropicOnlyCheckBox_`-driven decision/isotropy-declaration logic added on top of it).
 
 **Ground-truth test, not just internal consistency:**
 `recoversKnownAnisotropicParametersFromMultipleDirections` (Task 1) uses a deliberately non-trivial
@@ -927,7 +1103,8 @@ platform-specific code is introduced (pure C++20/Qt6 Core, same as the rest of `
 
 **No new CMake targets:** both tasks extend already-registered test executables
 (`test_auto_fit`/`AutoFitTest`, `test_model_tab_widget`/`ModelTabWidgetTest`) — ctest count stays at
-28 throughout this plan, verified explicitly in each task's Step 5 full-suite run.
+28 throughout this plan, verified explicitly in Task 1's Step 5 full-suite run and Task 2's Step 6
+full-suite run.
 
 ---
 
