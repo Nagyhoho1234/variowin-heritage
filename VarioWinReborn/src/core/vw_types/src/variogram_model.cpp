@@ -48,6 +48,28 @@ double evaluateStructure(const NestedStructure& s, double h) {
     return 0.0;
 }
 
+double evaluateStructureAnisotropic(const NestedStructure& s, double dx, double dy) {
+    if (s.type == ModelType::Power || s.rangeMinor <= 0.0) {
+        // Power: no meaningful anisotropy (see header doc). rangeMinor<=0
+        // guard: a degenerate/unset minor range falls back to isotropic
+        // rather than dividing by zero.
+        return evaluateStructure(s, std::sqrt(dx * dx + dy * dy));
+    }
+
+    const double angleRad = s.angleDeg * 3.14159265358979323846 / 180.0;
+    const double cosA = std::cos(angleRad);
+    const double sinA = std::sin(angleRad);
+    // Rotate the lag vector into the structure's own (major, minor) axes.
+    const double dMajor = dx * cosA + dy * sinA;
+    const double dMinor = -dx * sinA + dy * cosA;
+
+    const double ratio = dMajor / s.rangeMajor;
+    const double ratioMinor = dMinor / s.rangeMinor;
+    const double reducedH = s.rangeMajor * std::sqrt(ratio * ratio + ratioMinor * ratioMinor);
+
+    return evaluateStructure(s, reducedH);
+}
+
 } // namespace
 
 void VariogramModel::addStructure(NestedStructure structure) {
@@ -61,6 +83,17 @@ double VariogramModel::evaluate(double lag) const {
     double total = nugget_;
     for (const auto& s : structures_) {
         total += evaluateStructure(s, lag);
+    }
+    return total;
+}
+
+double VariogramModel::evaluate(double dx, double dy) const {
+    if (dx == 0.0 && dy == 0.0) {
+        return 0.0;
+    }
+    double total = nugget_;
+    for (const auto& s : structures_) {
+        total += evaluateStructureAnisotropic(s, dx, dy);
     }
     return total;
 }

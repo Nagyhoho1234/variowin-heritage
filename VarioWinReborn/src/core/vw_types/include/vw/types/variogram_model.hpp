@@ -40,6 +40,15 @@ public:
     // (Power: as the exponent), ignores rangeMinor/angleDeg.
     double evaluate(double lag) const;
 
+    // Direction-aware evaluation under geometric anisotropy: each structure's
+    // own rangeMajor/rangeMinor/angleDeg are used (not ignored, unlike the
+    // isotropic evaluate(lag) overload above). angleDeg is the direction of
+    // the structure's MAJOR axis, math convention (0=East, CCW+). Power
+    // structures have no physically-meaningful anisotropy (rangeMajor is
+    // reused as the exponent there, not a distance) and fall back to the
+    // isotropic formula regardless of rangeMinor/angleDeg.
+    double evaluate(double dx, double dy) const;
+
 private:
     double nugget_ = 0.0;
     std::vector<NestedStructure> structures_;
