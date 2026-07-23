@@ -2,6 +2,7 @@
 #include <QtTest>
 #include <QComboBox>
 #include <QDoubleSpinBox>
+#include <QLabel>
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <fstream>
@@ -340,6 +341,38 @@ private slots:
         QCOMPARE(sillSpin0->value(), 3.0);
         auto* rangeSpin0 = qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 2));
         QCOMPARE(rangeSpin0->value(), 250.0);
+    }
+
+    void crossValidateRequiresDatasetAndModel() {
+        Project project;
+        ModelTabWidget widget(&project);
+        QVERIFY(!widget.runCrossValidation()); // no dataset, no model yet
+    }
+
+    void crossValidatePopulatesResultsTableAndSummary() {
+        // Uses the small 4-point fixtures/points.csv, NOT fixtures/GOSSAN.DAT --
+        // LOOCV's documented O(n^4) brute-force cost (design doc's Performance
+        // note) would make a 546-point run far too slow for a routine unit test.
+        Project project;
+        QVERIFY(project.loadVectorFile("fixtures/points.csv"));
+
+        ModelTabWidget widget(&project);
+        widget.findChild<QDoubleSpinBox*>("nuggetSpin")->setValue(0.5);
+        widget.addStructure();
+        auto* table = widget.findChild<QTableWidget*>("structureTable");
+        qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 1))->setValue(2.0);    // sill
+        qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 2))->setValue(1000.0); // range
+
+        QVERIFY(widget.runCrossValidation());
+
+        auto* cvTable = widget.findChild<QTableWidget*>("cvResultsTable");
+        QVERIFY(cvTable != nullptr);
+        QCOMPARE(cvTable->rowCount(), static_cast<int>(project.dataset()->pointCount()));
+        QCOMPARE(cvTable->columnCount(), 7); // X, Y, Actual, Estimate, Error, Kriging Variance, Standardized Error
+
+        auto* summaryLabel = widget.findChild<QLabel*>("cvSummaryLabel");
+        QVERIFY(summaryLabel != nullptr);
+        QVERIFY(!summaryLabel->text().isEmpty());
     }
 };
 

@@ -42,6 +42,12 @@ public slots:
     // would otherwise never appear in the table).
     void refreshFromProject();
 
+    // Runs leave-one-out cross-validation (via ordinary kriging) against the
+    // project's dataset and current model, populating cvResultsTable_/
+    // cvSummaryLabel_. Returns false (nothing changed) if there's no dataset,
+    // fewer than 2 points, or no model with at least one structure yet.
+    bool runCrossValidation();
+
 private slots:
     void browseAndExport();
     void refreshChart();
@@ -58,4 +64,7 @@ private:
     QLabel* statusLabel_;
     LineChartWidget* chart_;
     QTableWidget* fitScoreTable_;
+    QPushButton* crossValidateButton_;
+    QTableWidget* cvResultsTable_;
+    QLabel* cvSummaryLabel_;
 };

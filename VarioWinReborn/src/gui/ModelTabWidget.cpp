@@ -5,6 +5,7 @@
 
 #include "vw/io/gslib/variogram_export.hpp"
 #include "vw/model/auto_fit.hpp"
+#include "vw/model/cross_validation.hpp"
 
 #include <QComboBox>
 #include <QDoubleSpinBox>
@@ -65,6 +66,7 @@ ModelTabWidget::ModelTabWidget(Project* project, QWidget* parent)
     removeButton_ = new QPushButton("Remove Selected", this);
     exportButton_ = new QPushButton("Export to GSLIB...", this);
     autoFitButton_ = new QPushButton("Auto-fit", this);
+    crossValidateButton_ = new QPushButton("Cross-Validate", this);
     statusLabel_ = new QLabel(this);
 
     chart_ = new LineChartWidget(this);
@@ -75,6 +77,16 @@ ModelTabWidget::ModelTabWidget(Project* project, QWidget* parent)
     fitScoreTable_->setHorizontalHeaderLabels({"Direction", "Fit Score (lower is better)"});
     fitScoreTable_->horizontalHeader()->setStretchLastSection(true);
 
+    cvResultsTable_ = new QTableWidget(0, 7, this);
+    cvResultsTable_->setObjectName("cvResultsTable");
+    cvResultsTable_->setHorizontalHeaderLabels(
+        {"X", "Y", "Actual", "Estimate", "Error", "Kriging Variance", "Standardized Error"});
+    cvResultsTable_->horizontalHeader()->setStretchLastSection(true);
+
+    cvSummaryLabel_ = new QLabel(this);
+    cvSummaryLabel_->setObjectName("cvSummaryLabel");
+    cvSummaryLabel_->setWordWrap(true);
+
     auto* nuggetForm = new QFormLayout;
     nuggetForm->addRow("Nugget:", nuggetSpin_);
     nuggetForm->addRow("Max lag (0=all):", maxLagSpin_);
@@ -84,6 +96,7 @@ ModelTabWidget::ModelTabWidget(Project* project, QWidget* parent)
     buttonRow->addWidget(removeButton_);
     buttonRow->addWidget(exportButton_);
     buttonRow->addWidget(autoFitButton_);
+    buttonRow->addWidget(crossValidateButton_);
 
     auto* layout = new QVBoxLayout(this);
     layout->addLayout(nuggetForm);
@@ -92,6 +105,8 @@ ModelTabWidget::ModelTabWidget(Project* project, QWidget* parent)
     layout->addWidget(statusLabel_);
     layout->addWidget(chart_);
     layout->addWidget(fitScoreTable_);
+    layout->addWidget(cvResultsTable_);
+    layout->addWidget(cvSummaryLabel_);
 
     connect(nuggetSpin_, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
             &ModelTabWidget::rebuildModel);
@@ -99,6 +114,8 @@ ModelTabWidget::ModelTabWidget(Project* project, QWidget* parent)
     connect(removeButton_, &QPushButton::clicked, this, &ModelTabWidget::removeSelectedStructure);
     connect(exportButton_, &QPushButton::clicked, this, &ModelTabWidget::browseAndExport);
     connect(autoFitButton_, &QPushButton::clicked, this, &ModelTabWidget::runAutoFit);
+    connect(crossValidateButton_, &QPushButton::clicked, this,
+            &ModelTabWidget::runCrossValidation);
     connect(project_, &Project::variogramChanged, this, &ModelTabWidget::refreshChart);
 }
 
@@ -357,6 +374,62 @@ bool ModelTabWidget::runAutoFit() {
                                .arg(result.converged ? "converged" : "stopped")
                                .arg(result.finalCost)
                                .arg(result.iterations));
+    return true;
+}
+
+bool ModelTabWidget::runCrossValidation() {
+    if (!project_->hasDataset() || project_->dataset()->pointCount() < 2) {
+        statusLabel_->setText("Cross-validation failed: load at least 2 data points first.");
+        return false;
+    }
+    if (!project_->hasModel() || project_->model()->structures().empty()) {
+        statusLabel_->setText("Cross-validation failed: add at least one structure first.");
+        return false;
+    }
+
+    vw::model::CrossValidationResult result;
+    try {
+        result = vw::model::leaveOneOutCrossValidate(*project_->dataset(), 0, *project_->model());
+    } catch (const std::exception& e) {
+        statusLabel_->setText("Cross-validation failed: " + QString::fromStdString(e.what()));
+        return false;
+    }
+
+    cvResultsTable_->setRowCount(static_cast<int>(result.points.size()));
+    for (std::size_t i = 0; i < result.points.size(); ++i) {
+        const auto& p = result.points[i];
+        const int row = static_cast<int>(i);
+        cvResultsTable_->setItem(row, 0, new QTableWidgetItem(QString::number(p.x)));
+        cvResultsTable_->setItem(row, 1, new QTableWidgetItem(QString::number(p.y)));
+        cvResultsTable_->setItem(row, 2, new QTableWidgetItem(QString::number(p.actual)));
+        if (p.ok) {
+            cvResultsTable_->setItem(row, 3, new QTableWidgetItem(QString::number(p.estimate)));
+            cvResultsTable_->setItem(row, 4, new QTableWidgetItem(QString::number(p.error)));
+            cvResultsTable_->setItem(
+                row, 5, new QTableWidgetItem(QString::number(p.krigingVariance)));
+            cvResultsTable_->setItem(
+                row, 6, new QTableWidgetItem(QString::number(p.standardizedError)));
+        } else {
+            for (int col = 3; col <= 6; ++col) {
+                cvResultsTable_->setItem(row, col, new QTableWidgetItem("skipped (singular)"));
+            }
+        }
+    }
+
+    cvSummaryLabel_->setText(
+        QString("Cross-validated %1/%2 points. Mean error: %3, MSE: %4, mean standardized "
+                "error: %5, stddev standardized error: %6 (ideally near 0 and near 1 "
+                "respectively for a well-fitted model).")
+            .arg(result.summary.successCount)
+            .arg(result.summary.pointCount)
+            .arg(result.summary.meanError)
+            .arg(result.summary.meanSquaredError)
+            .arg(result.summary.meanStandardizedError)
+            .arg(result.summary.stdDevStandardizedError));
+
+    statusLabel_->setText(QString("Cross-validation complete (%1/%2 points succeeded).")
+                               .arg(result.summary.successCount)
+                               .arg(result.summary.pointCount));
     return true;
 }
 
