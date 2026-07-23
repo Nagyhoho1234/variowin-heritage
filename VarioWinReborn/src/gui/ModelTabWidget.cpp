@@ -7,6 +7,7 @@
 #include "vw/model/auto_fit.hpp"
 #include "vw/model/cross_validation.hpp"
 
+#include <QApplication>
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QFile>
@@ -29,6 +30,14 @@ constexpr int kColumnSill = 1;
 constexpr int kColumnRange = 2;
 constexpr int kColumnMinorRange = 3;
 constexpr int kColumnAngle = 4;
+
+constexpr int kCvColumnX = 0;
+constexpr int kCvColumnY = 1;
+constexpr int kCvColumnActual = 2;
+constexpr int kCvColumnEstimate = 3;
+constexpr int kCvColumnError = 4;
+constexpr int kCvColumnKrigingVariance = 5;
+constexpr int kCvColumnStandardizedError = 6;
 
 vw::ModelType modelTypeForComboIndex(int index) {
     switch (index) {
@@ -387,30 +396,45 @@ bool ModelTabWidget::runCrossValidation() {
         return false;
     }
 
+    // LOOCV is O(n) kriging solves, each up to O(n^3) Gaussian elimination -- a full real
+    // dataset (e.g. the 546-point GOSSAN.DAT fixture) can block this GUI thread for a minute
+    // or more. This app has no background-threading infrastructure (every compute runs
+    // synchronously on the GUI thread), so at minimum show a wait cursor and a synchronously
+    // painted "running" status so the window doesn't look hung/crashed while it churns.
+    statusLabel_->setText(QString("Cross-validating %1 points, please wait...")
+                              .arg(project_->dataset()->pointCount()));
+    statusLabel_->repaint(); // force a synchronous paint before the blocking call below
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+
     vw::model::CrossValidationResult result;
     try {
         result = vw::model::leaveOneOutCrossValidate(*project_->dataset(), 0, *project_->model());
     } catch (const std::exception& e) {
+        QApplication::restoreOverrideCursor();
         statusLabel_->setText("Cross-validation failed: " + QString::fromStdString(e.what()));
         return false;
     }
+    QApplication::restoreOverrideCursor();
 
     cvResultsTable_->setRowCount(static_cast<int>(result.points.size()));
     for (std::size_t i = 0; i < result.points.size(); ++i) {
         const auto& p = result.points[i];
         const int row = static_cast<int>(i);
-        cvResultsTable_->setItem(row, 0, new QTableWidgetItem(QString::number(p.x)));
-        cvResultsTable_->setItem(row, 1, new QTableWidgetItem(QString::number(p.y)));
-        cvResultsTable_->setItem(row, 2, new QTableWidgetItem(QString::number(p.actual)));
+        cvResultsTable_->setItem(row, kCvColumnX, new QTableWidgetItem(QString::number(p.x)));
+        cvResultsTable_->setItem(row, kCvColumnY, new QTableWidgetItem(QString::number(p.y)));
+        cvResultsTable_->setItem(row, kCvColumnActual,
+                                 new QTableWidgetItem(QString::number(p.actual)));
         if (p.ok) {
-            cvResultsTable_->setItem(row, 3, new QTableWidgetItem(QString::number(p.estimate)));
-            cvResultsTable_->setItem(row, 4, new QTableWidgetItem(QString::number(p.error)));
-            cvResultsTable_->setItem(
-                row, 5, new QTableWidgetItem(QString::number(p.krigingVariance)));
-            cvResultsTable_->setItem(
-                row, 6, new QTableWidgetItem(QString::number(p.standardizedError)));
+            cvResultsTable_->setItem(row, kCvColumnEstimate,
+                                     new QTableWidgetItem(QString::number(p.estimate)));
+            cvResultsTable_->setItem(row, kCvColumnError,
+                                     new QTableWidgetItem(QString::number(p.error)));
+            cvResultsTable_->setItem(row, kCvColumnKrigingVariance,
+                                     new QTableWidgetItem(QString::number(p.krigingVariance)));
+            cvResultsTable_->setItem(row, kCvColumnStandardizedError,
+                                     new QTableWidgetItem(QString::number(p.standardizedError)));
         } else {
-            for (int col = 3; col <= 6; ++col) {
+            for (int col = kCvColumnEstimate; col <= kCvColumnStandardizedError; ++col) {
                 cvResultsTable_->setItem(row, col, new QTableWidgetItem("skipped (singular)"));
             }
         }
