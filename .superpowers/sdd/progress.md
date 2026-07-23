@@ -181,3 +181,6 @@ Execution mode: sequential (3 tasks), verified on BOTH Windows and Linux per tas
   Y_POSSIBLE_NAMES open options (confirmed via GDAL_DMD_OPENOPTIONLIST introspection, not
   guessed) -- plan's claim of automatic default detection was outdated for this GDAL version.
   25/25 passing on both platforms.
+- Task 3: complete (commit c78b884, GeoTIFF I/O + GUI wiring for vector load and GeoTIFF
+  export). Plan 9 (GDAL Modern I/O) fully complete. Clean-rebuild suite 26/26 passing on BOTH
+  Windows and Linux.
