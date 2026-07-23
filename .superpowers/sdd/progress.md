@@ -547,4 +547,34 @@ Task3 GUI)
   review pass (implementer's own report already covered it, per the skill's guidance against
   redundant re-verification of the same platform/commit).
 
-## Plan 14 status: task loop COMPLETE (2/3 tasks reviewed clean with fixes; Task 3 next).
+- Task 3: complete (commit c372bd1, Transform group box -- None/Log/Normal-Score selector +
+  shift-value input in DataTabWidget, wired to Project::applyTransform). Review: Spec compliant.
+  1 Important finding: transformCombo_/logShiftSpin_/transformStatusLabel_ could show a
+  selection that doesn't match Project's actual dataTransform() state across 4 reachable flows
+  (a failed transform attempt, redeclustering, GeoEAS reload, vector-file reload) -- the exact
+  stale-tab bug class this codebase fixed in Plan 10. Fixed in commit 001cf3a
+  (syncTransformControlsFromProject() helper called from all identified sites). Re-review: found
+  the fix left a 5th residual gap -- transformStatusLabel_ specifically (not the combo) stayed
+  stale after a reload, since the helper deliberately never touches the label. Fixed in commit
+  d982670 (explicit label reset in confirmLoad()/browseAndLoadVectorFile()). Second re-review:
+  found yet ANOTHER gap -- refreshFromProject() (reachable via MainWindow's persistent-widget
+  "Open Project..." flow) also never resynced the label, concretely reproducible (apply a
+  transform, open a different saved project, label stays stale) since MainWindow constructs one
+  DataTabWidget for the app's lifetime. Fixed in commit 8c3d583 (label resync added to
+  refreshFromProject(), consolidated all 4 non-runTransform sites into a shared
+  updateTransformStatusLabel() helper). Third re-review: instructed to be skeptical given 2
+  prior "complete" claims each missed a site -- performed an exhaustive independent trace of
+  every Project::dataTransform_ write site at the Project.cpp level (5 writes: loadGeoEas,
+  loadVectorFile, declusterCell, declusterPolygon, applyTransform) and confirmed by grep these
+  are reachable from exactly DataTabWidget's 4 slots plus Project::loadFromFile (only reachable
+  via MainWindow::openProject(), which always calls refreshFromProject()) -- confirmed no 6th
+  site exists, confirmed the consolidation refactor is behaviorally identical to the pre-refactor
+  per-site logic (pure refactor, no regression), confirmed the new regression test genuinely
+  reuses one long-lived widget instance (the pattern needed to catch this class of bug, per the
+  earlier finding that fresh-instance-per-test tests were masking it). Verdict: CLOSED, no
+  remaining gaps. Independently rebuilt and reran ctest on both platforms at every stage: 29/29
+  throughout all 3 fix rounds.
+
+## Plan 14 status: task loop COMPLETE (3/3 tasks reviewed clean, with a 3-round fix chain on
+## Task 3's stale-GUI-state finding that took real persistence to close exhaustively rather than
+## declaring victory early). Proceeding to final whole-branch review before reporting done.
