@@ -422,3 +422,26 @@ Execution mode: strictly sequential (3 tasks: Task1 OK solver blocks Task2 LOOCV
   not a functional defect); standardizedError silently resets to 0.0 in the zero-variance/
   nonzero-error edge case rather than flagging undefined, which Task 3's GUI should caveat if it
   renders a per-point standardized-error view.
+- Task 3: complete (commit 305609a, "Cross-Validate" button + results table + summary stats in
+  ModelTabWidget). Review: Spec byte-for-byte compliant, Task quality approved, no
+  Critical/High issues. Reviewer independently rebuilt/reran 28/28 on both platforms, confirmed
+  variableIndex=0 is correct (Project's Dataset always stores exactly one variable at index 0,
+  matching every other consumer in the codebase, not a hardcoded-wrong-index bug), confirmed the
+  results table shows BOTH raw Error and Standardized Error columns side-by-side (mitigating
+  Task 2's zero-variance-masking note via visibility, not a fix to the underlying behavior --
+  that remains Task 2's, out of scope here), confirmed failed/singular points are shown as
+  "skipped (singular)" rows rather than silently dropped from the table, and confirmed the
+  Task2/Task3 exception boundary is fully covered (Task 3's catch is a superset of every throw
+  path Task 2 can produce). 5 Minor/Suggestion items carried forward for final-review triage,
+  the most substantive being a genuine, not-yet-mitigated usability gap: LOOCV is O(N) kriging
+  solves each up to O(N^3) (brute-force, no neighborhood search per Task 1's design), so a full
+  real dataset (e.g. 546-point GOSSAN.DAT) could run synchronously on the GUI thread for
+  potentially minutes with zero busy-cursor/progress/cancel feedback -- the brief explicitly
+  accepted this as a tradeoff for the *test* fixture size but never addressed the real button's
+  UX at full scale. Other 4 items are all cosmetic/style (magic column-index literals inconsistent
+  with the file's own kColumn* naming convention, runCrossValidation() slightly over the
+  50-line/4-nesting guideline, GUI test covers plumbing not numeric correctness values, no
+  button-click-simulation test -- matching the file's existing convention for other buttons).
+
+## Plan 13 status: task loop COMPLETE (3/3 tasks, all reviewed clean). Proceeding to final
+## whole-branch review before reporting done.
