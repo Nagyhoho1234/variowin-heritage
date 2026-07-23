@@ -938,3 +938,33 @@ GSLIB export)
 
 ## Plan 19 status: IN PROGRESS. Task 1/7 complete and closed. Proceeding to Task 2 (GeoEAS
 ## Z-column GUI wiring).
+- Task 2: complete (commit d7812e7, GeoEAS "Z column" picker -- optional, follows the existing
+  x/y/value column-picker's clear-in-lockstep consolidation pattern verbatim; if picked, the
+  loaded dataset becomes 3D via Task 1's DataPoint::z, otherwise loads exactly as today).
+  Implementer went beyond the brief's own 6 tests, learning directly from Plan 14's precedent:
+  added 3 extra tests closing real gaps (zColumnCombo_ stays "(none)" reopening a 2D project;
+  refreshFromProject() correctly restores Z selection reopening a saved 3D project; switching
+  from a 3D GeoEAS load to a vector load correctly clears zColumnCombo_). Review: Spec compliant
+  (exact 6 files touched, no scope creep). Reviewer independently read the FULL DataTabWidget.cpp
+  (not just the diff) to enumerate every column-combo-touching site itself rather than trusting
+  the report's claimed list, then MUTATION-TESTED all 3 extra tests by temporarily reverting each
+  guarded production line, rebuilding, confirming the test actually fails, then cleanly reverting
+  -- proving all 3 are genuine, not vacuous or redundant with the brief's own tests. Also traced
+  Task 1's mixed-2D/3D-row interaction and found it's structurally unreachable through this
+  loader (GeoEAS reader requires every row to have exactly the same column count or throws before
+  Project ever sees per-row data), a positive finding not a defect. 1 Important finding: no
+  committed test exercised the .vwproj backward-compatibility path for files predating this plan
+  (missing the "z" key in geoEasColumns entirely, not present-as--1) -- reviewer hand-verified via
+  a temporary ad-hoc test that the runtime default-application behavior IS actually correct, but
+  flagged zero committed regression coverage for a schema-evolution class this codebase has
+  historically been careful to cover. Fixed in commit 8a8d25c (new test hand-builds a genuinely
+  z-key-absent .vwproj JSON, asserts a clean 2D load). Re-review: traced the exact
+  cols.value("z").toInt(-1) line and confirmed a plausible regression (dropping the .value()/
+  default-arg form) would make zColumn default to 0 -- a real GOSSAN.DAT column index -- flipping
+  is3D() to true, proving the test is a genuine non-vacuous guard; confirmed the test's source
+  file reference resolves and loadFromFile reaches a REAL loaded 546-point dataset before the
+  z-key logic runs, not short-circuiting earlier for an unrelated reason. Independently rebuilt
+  and reran ctest at every stage: 29/29 throughout Task 2 and its fix round.
+
+## Plan 19 status: IN PROGRESS. Task 2/7 complete and closed. Proceeding to Task 3 (3D direction
+## representation + experimental variogram computation).
