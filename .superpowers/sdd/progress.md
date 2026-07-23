@@ -256,3 +256,6 @@ code; missing #include <cmath>) -> geometric anisotropy math independently hand-
 Execution mode: sequential (2 tasks), verified on BOTH Windows and Linux per task
 - Task 1: complete (commit 276a3cf, evaluate(dx,dy)). All hand-computed values matched on first
   attempt. 26/26 passing on both platforms.
+- Task 2: complete (commit b43e4c4, anisotropy controls + multi-direction overlay). Plan 11
+  (Anisotropic Model Fitting) fully complete. Clean-rebuild suite 26/26 passing on BOTH Windows
+  and Linux.
