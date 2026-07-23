@@ -578,3 +578,33 @@ Task3 GUI)
 ## Plan 14 status: task loop COMPLETE (3/3 tasks reviewed clean, with a 3-round fix chain on
 ## Task 3's stale-GUI-state finding that took real persistence to close exhaustively rather than
 ## declaring victory early). Proceeding to final whole-branch review before reporting done.
+
+## Final review (Opus): Approve, ready to merge. Explicitly instructed NOT to trust the third
+## re-reviewer's "CLOSED" verdict on the staleness chain and to sweep independently -- did so,
+## enumerating every Project::dataTransform_ write site and its GUI resync path in a table,
+## specifically checking two things a shallow pass would miss: (1) runDeclustering()'s early
+## failure return correctly does NOT resync because declusterCell/declusterPolygon only return
+## false BEFORE reaching their dataTransform_ reset blocks, so state is provably unchanged on
+## failure -- not a 6th gap; (2) MainWindow::openProject() calls all three tabs'
+## refreshFromProject() unconditionally on success/partial-failure/failure, covering every
+## loadFromFile partial-mutation path. Confirmed genuinely closed. Adjudicated the 3
+## carried-forward debt items: (1) Task 1's test-fidelity nit -- FIXED (commit 01b4188, traced
+## the pre-guard behavior by hand, confirmed the original weights={1.0,0.0,1.0} test input
+## produces a perfectly valid p=0.5 pre-guard and never reaches the NaN/Inf path its own comment
+## claims to test, replaced with weights={0.0,1.0,1.0} which genuinely triggers it); (2) the
+## friend class TestProject breadth -- deliberately NOT narrowed, judged that a dedicated
+## test-only mutator on the production API would be a WORSE blast radius than a friend
+## declaration inert outside the test binary, and friend<TestFixture> is the standard QtTest
+## white-box idiom, already clearly documented; (3) Task 3's 3-round fix chain -- checked for
+## scar tissue specifically and found none of the bad kinds (no dead code, no inconsistent
+## messaging), only a trivial 2-line ternary duplication between runTransform()'s success path
+## and updateTransformStatusLabel() judged not worth refactoring fully-tested GUI code for at
+## the merge gate. Independently rebuilt and reran ctest on both platforms after the fix: 29/29.
+
+## Plan 14 status: COMPLETE. Data transforms (log/normal-score) now let a user pre-process
+## skewed data before computing an experimental variogram, following GSLIB's normal-score
+## convention and correctly interacting with declustering (weighted) and project save/load. The
+## Task 3 GUI-staleness bug took 3 fix-and-re-review rounds to close exhaustively -- worth
+## noting as a real example of a bug that looked closed twice before it actually was, and only
+## closing because each re-review was instructed to independently verify rather than trust the
+## prior "done" claim.
