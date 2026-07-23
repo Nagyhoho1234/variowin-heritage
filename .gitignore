@@ -1,0 +1,40 @@
+# Build outputs
+build/
+build-linux/
+out/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CTestTestfile.cmake
+Testing/
+
+# Compiled binaries
+*.exe
+*.dll
+*.so
+*.obj
+*.o
+*.a
+*.lib
+*.exp
+*.pdb
+*.ilk
+
+# IDE / editor
+.vs/
+.vscode/
+*.user
+*.suo
+*.sln.docstates
+.idea/
+
+# OS artifacts
+Thumbs.db
+.DS_Store
+
+# vcpkg local install (if ever vendored)
+vcpkg_installed/
+
+# Scratch / logs from this session's development process
+tests/out.log
+result.txt

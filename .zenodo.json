@@ -1,0 +1,40 @@
+{
+  "title": "VarioWin Heritage: A Modern Reimplementation of VarioWin for 2D Spatial Continuity Analysis",
+  "description": "A from-scratch, dual-platform (Windows/Linux) C++20 and Qt6 reimplementation of VarioWin, the 1996 Windows 3.1 tool for 2D spatial continuity analysis by Yvan Pannatier. Preserves compatibility with legacy GeoEAS (.DAT) and Surfer (.GRD) formats while adding modern GDAL-based I/O, cell and polygonal (Voronoi/GEOS) declustering, manual and automatic (Levenberg-Marquardt) variogram model fitting with geometric anisotropy, multi-measure variogram support, leave-one-out cross-validation via a from-scratch ordinary kriging solver, data transforms, and project save/load. No original VarioWin source code was used.",
+  "upload_type": "software",
+  "license": {
+    "id": "MIT"
+  },
+  "creators": [
+    {
+      "name": "Fehér, Zsolt Zoltán",
+      "affiliation": "University of Debrecen",
+      "orcid": "0009-0007-6659-4197"
+    }
+  ],
+  "keywords": [
+    "geostatistics",
+    "variogram",
+    "spatial continuity",
+    "VarioWin",
+    "GSLIB",
+    "declustering",
+    "kriging",
+    "cross-validation",
+    "GDAL",
+    "GEOS",
+    "Qt",
+    "C++"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/Nagyhoho1234/variowin-heritage",
+      "relation": "isSupplementTo",
+      "scheme": "url"
+    }
+  ],
+  "references": [
+    "Pannatier, Y. (1996). VARIOWIN: Software for Spatial Data Analysis in 2D. Springer-Verlag, New York. ISBN 0-387-94679-9."
+  ],
+  "notes": "VarioWin Heritage reimplements the methodology and workflow of the original VarioWin software (Pannatier, 1996). No original source code was used; this is an independent, clean-room reimplementation, not a derivative work. It is not affiliated with or endorsed by the original author."
+}

@@ -1,0 +1,58 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "VarioWin Heritage: A Modern Reimplementation of VarioWin for 2D Spatial Continuity Analysis"
+type: software
+version: 0.1.0
+date-released: "2026-07-23"
+license: MIT
+repository-code: "https://github.com/Nagyhoho1234/variowin-heritage"
+authors:
+  - family-names: "Fehér"
+    given-names: "Zsolt Zoltán"
+    affiliation: "University of Debrecen"
+    orcid: "https://orcid.org/0009-0007-6659-4197"
+    email: "feher.zsolt@agr.unideb.hu"
+keywords:
+  - geostatistics
+  - variogram
+  - spatial-continuity
+  - VarioWin
+  - GSLIB
+  - declustering
+  - kriging
+  - cross-validation
+  - GDAL
+  - Qt
+  - C++
+abstract: >-
+  VarioWin Heritage is a from-scratch, dual-platform (Windows/Linux) C++20
+  and Qt6 reimplementation of VarioWin, the 1996 Windows 3.1 tool for 2D
+  spatial continuity analysis by Yvan Pannatier. It preserves compatibility
+  with legacy GeoEAS (.DAT) and Surfer (.GRD) file formats while adding
+  modern GDAL-based I/O (CSV, Shapefile, GeoPackage, GeoTIFF), cell and
+  polygonal (Voronoi/GEOS) declustering, manual and automatic (Levenberg-
+  Marquardt) variogram model fitting including geometric anisotropy,
+  multi-measure variogram support (variogram, standardized variogram,
+  covariance, correlogram, madogram), leave-one-out cross-validation via a
+  from-scratch ordinary kriging solver, data transforms (log, normal-score),
+  and project save/load. No original VarioWin source code was used; this is
+  an independent reimplementation of its published methodology, not a
+  derivative work.
+references:
+  - type: book
+    title: "VARIOWIN: Software for Spatial Data Analysis in 2D"
+    authors:
+      - family-names: "Pannatier"
+        given-names: "Yvan"
+        affiliation: "University of Lausanne"
+    publisher:
+      name: Springer-Verlag
+      city: New York
+    year: 1996
+    isbn: "0-387-94679-9"
+    notes: >-
+      VarioWin Heritage reimplements the methodology and workflow of the
+      original VarioWin software described in this book. No original source
+      code was used; this is an independent, clean-room reimplementation,
+      not a derivative work. VarioWin Heritage is not affiliated with or
+      endorsed by the original author.

@@ -1,0 +1,12 @@
+{
+  "name": "variowinreborn",
+  "version": "0.1.0",
+  "dependencies": [
+    {
+      "name": "gdal",
+      "default-features": false,
+      "features": ["sqlite3", "geos"]
+    },
+    "geos"
+  ]
+}
