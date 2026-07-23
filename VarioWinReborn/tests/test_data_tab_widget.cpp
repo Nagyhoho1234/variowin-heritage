@@ -3,6 +3,7 @@
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QLabel>
+#include <QPushButton>
 #include <QSpinBox>
 #include <QTableView>
 
@@ -44,6 +45,98 @@ private slots:
         QVERIFY(table->model() != nullptr);
         QCOMPARE(table->model()->rowCount(), 546);
         QCOMPARE(table->model()->columnCount(), 4); // x, y, value, weight
+    }
+
+    void openVectorFileSingleFieldLoadsImmediatelyWithPickerDisabled() {
+        Project project;
+        DataTabWidget widget(&project);
+
+        widget.openVectorFile("fixtures/points.csv");
+
+        QVERIFY(project.hasDataset());
+        QCOMPARE(project.dataset()->pointCount(), std::size_t(4));
+        QCOMPARE(project.vectorValueField(), QString("value"));
+
+        auto* combo = widget.findChild<QComboBox*>("vectorValueFieldCombo");
+        QVERIFY(combo != nullptr);
+        QCOMPARE(combo->count(), 1);
+        auto* loadButton = widget.findChild<QPushButton*>("vectorLoadButton");
+        QVERIFY(loadButton != nullptr);
+        QVERIFY(!loadButton->isEnabled());
+    }
+
+    void openVectorFileMultipleFieldsRequiresExplicitConfirm() {
+        Project project;
+        DataTabWidget widget(&project);
+
+        widget.openVectorFile("fixtures/points_multi_value.csv");
+
+        // Nothing loaded yet -- the whole point of the picker.
+        QVERIFY(!project.hasDataset());
+
+        auto* combo = widget.findChild<QComboBox*>("vectorValueFieldCombo");
+        QVERIFY(combo != nullptr);
+        QCOMPARE(combo->count(), 2);
+        QCOMPARE(combo->itemText(0), QString("gold"));
+        QCOMPARE(combo->itemText(1), QString("silver"));
+        auto* loadButton = widget.findChild<QPushButton*>("vectorLoadButton");
+        QVERIFY(loadButton != nullptr);
+        QVERIFY(loadButton->isEnabled());
+    }
+
+    void confirmVectorLoadUsesTheSelectedField() {
+        Project project;
+        DataTabWidget widget(&project);
+
+        widget.openVectorFile("fixtures/points_multi_value.csv");
+        widget.findChild<QComboBox*>("vectorValueFieldCombo")->setCurrentIndex(1); // "silver"
+        widget.confirmVectorLoad();
+
+        QVERIFY(project.hasDataset());
+        QCOMPARE(project.vectorValueField(), QString("silver"));
+        QVERIFY(qAbs(project.dataset()->points()[0].values[0] - 5.5) < 1e-9);
+
+        auto* table = widget.findChild<QTableView*>("dataTableView");
+        QCOMPARE(table->model()->rowCount(), 4);
+    }
+
+    void confirmLoadClearsStaleVectorPickerState() {
+        // Regression coverage for the staleness fix folded into this task:
+        // after loading a GeoEAS file, a previously-populated vector picker
+        // must not be left claiming a field selection that no longer applies
+        // to the now-active (GeoEAS) dataset -- the exact bug class this
+        // codebase has hit before (browseAndLoadVectorFile already clears
+        // the GeoEAS combos symmetrically; confirmLoad() did not clear the
+        // vector combo until this fix).
+        Project project;
+        DataTabWidget widget(&project);
+
+        widget.openVectorFile("fixtures/points_multi_value.csv");
+        QVERIFY(widget.findChild<QPushButton*>("vectorLoadButton")->isEnabled());
+
+        widget.openFile("fixtures/GOSSAN.DAT");
+        widget.findChild<QComboBox*>("xColumnCombo")->setCurrentIndex(1);
+        widget.findChild<QComboBox*>("yColumnCombo")->setCurrentIndex(2);
+        widget.findChild<QComboBox*>("valueColumnCombo")->setCurrentIndex(5);
+        widget.confirmLoad();
+
+        QCOMPARE(project.datasetSourceKind(), Project::DatasetSourceKind::GeoEas);
+        QVERIFY(!widget.findChild<QPushButton*>("vectorLoadButton")->isEnabled());
+        QCOMPARE(widget.findChild<QComboBox*>("vectorValueFieldCombo")->count(), 0);
+    }
+
+    void refreshFromProjectRestoresVectorFieldSelection() {
+        Project project;
+        QVERIFY(project.loadVectorFile("fixtures/points_multi_value.csv", "silver"));
+
+        DataTabWidget widget(&project);
+        widget.refreshFromProject();
+
+        auto* combo = widget.findChild<QComboBox*>("vectorValueFieldCombo");
+        QVERIFY(combo != nullptr);
+        QCOMPARE(combo->count(), 2);
+        QCOMPARE(combo->currentText(), QString("silver"));
+        QVERIFY(widget.findChild<QPushButton*>("vectorLoadButton")->isEnabled());
     }
 
     void runDeclusteringUpdatesProjectAndStatsLabel() {

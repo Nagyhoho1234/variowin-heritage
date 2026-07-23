@@ -23,6 +23,25 @@ public slots:
     // interactive dialog.
     void openFile(const QString& path);
     void confirmLoad();
+
+    // Loads a vector file's numeric field names into the value-field picker.
+    // If exactly one numeric field is found, loads immediately using it (no
+    // picker needed -- matches the single-column GeoEAS load's zero-friction
+    // UX). If multiple numeric fields are found, populates
+    // vectorValueFieldCombo_ and enables vectorLoadButton_, requiring an
+    // explicit confirmVectorLoad() call before any load happens -- the fix
+    // for Project::loadVectorFile silently picking the first field with no
+    // user choice. Split out from the "Load Vector File..." button's
+    // QFileDialog so it's testable without an interactive dialog, mirroring
+    // openFile()/browseForFile()'s existing split.
+    void openVectorFile(const QString& path);
+
+    // Loads pendingVectorFilePath_ (set by openVectorFile()) using
+    // vectorValueFieldCombo_'s currently selected field. Only meaningful
+    // after openVectorFile() found multiple numeric fields and left the
+    // picker visible/enabled; a no-op if pendingVectorFilePath_ is empty.
+    void confirmVectorLoad();
+
     void runDeclustering();
     void runTransform();
 
@@ -39,6 +58,15 @@ private slots:
 
 private:
     void refreshTable();
+
+    // Shared post-load housekeeping for both openVectorFile()'s
+    // single-field immediate-load path and confirmVectorLoad()'s
+    // multi-field explicit-confirm path: calls project_->loadVectorFile,
+    // clears the (now-stale) GeoEAS column-picker state, refreshes the
+    // table, and resyncs the transform controls -- exact same set of steps
+    // browseAndLoadVectorFile() used to do inline before this task split it
+    // out for reuse between the two entry points.
+    void loadVectorFieldAndRefresh(const QString& path, const QString& field);
 
     // Resyncs transformCombo_/logShiftSpin_ from project_->dataTransform()
     // (and, for Log, dataTransformLogShift()). Project's dataTransform_ can
@@ -74,6 +102,9 @@ private:
     QComboBox* xColumnCombo_;
     QComboBox* yColumnCombo_;
     QComboBox* valueColumnCombo_;
+    QComboBox* vectorValueFieldCombo_;
+    QPushButton* vectorLoadButton_;
+    QString pendingVectorFilePath_;
     QPushButton* confirmButton_;
     QTableView* tableView_;
 
