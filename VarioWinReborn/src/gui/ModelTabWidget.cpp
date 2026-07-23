@@ -8,6 +8,7 @@
 #include "vw/model/cross_validation.hpp"
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QFile>
@@ -75,6 +76,11 @@ ModelTabWidget::ModelTabWidget(Project* project, QWidget* parent)
     removeButton_ = new QPushButton("Remove Selected", this);
     exportButton_ = new QPushButton("Export to GSLIB...", this);
     autoFitButton_ = new QPushButton("Auto-fit", this);
+    isotropicOnlyCheckBox_ = new QCheckBox("Force isotropic fit", this);
+    isotropicOnlyCheckBox_->setObjectName("isotropicOnlyCheckBox");
+    isotropicOnlyCheckBox_->setToolTip(
+        "When checked, Auto-fit always uses the simpler single-direction isotropic fit, even if "
+        "3+ directions are configured and an anisotropic fit would otherwise be used.");
     crossValidateButton_ = new QPushButton("Cross-Validate", this);
     statusLabel_ = new QLabel(this);
 
@@ -105,6 +111,7 @@ ModelTabWidget::ModelTabWidget(Project* project, QWidget* parent)
     buttonRow->addWidget(removeButton_);
     buttonRow->addWidget(exportButton_);
     buttonRow->addWidget(autoFitButton_);
+    buttonRow->addWidget(isotropicOnlyCheckBox_);
     buttonRow->addWidget(crossValidateButton_);
 
     auto* layout = new QVBoxLayout(this);
@@ -344,9 +351,71 @@ bool ModelTabWidget::runAutoFit() {
         return false;
     }
 
+    const double maxLag = maxLagSpin_->value();
+    const int usableDirections = vw::model::countUsableDirections(*project_->variogram(), maxLag);
+
+    if (usableDirections >= vw::model::kMinDirectionsForAnisotropicFit &&
+        !isotropicOnlyCheckBox_->isChecked()) {
+        vw::model::AutoFitAnisotropicParams params;
+        params.initialNugget = nuggetSpin_->value();
+        params.maxLag = maxLag;
+
+        for (int row = 0; row < structureTable_->rowCount(); ++row) {
+            auto* typeCombo =
+                qobject_cast<QComboBox*>(structureTable_->cellWidget(row, kColumnType));
+            auto* sillSpin =
+                qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnSill));
+            auto* rangeSpin =
+                qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnRange));
+            auto* minorRangeSpin = qobject_cast<QDoubleSpinBox*>(
+                structureTable_->cellWidget(row, kColumnMinorRange));
+            auto* angleSpin =
+                qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnAngle));
+            params.structures.push_back({modelTypeForComboIndex(typeCombo->currentIndex()),
+                                          sillSpin->value(), rangeSpin->value(),
+                                          minorRangeSpin->value(), angleSpin->value()});
+        }
+
+        vw::model::AutoFitResult result;
+        try {
+            result = vw::model::autoFitAnisotropic(*project_->variogram(), params);
+        } catch (const std::exception& e) {
+            statusLabel_->setText("Auto-fit failed: " + QString::fromStdString(e.what()));
+            return false;
+        }
+
+        nuggetSpin_->setValue(result.model.nugget());
+        for (int row = 0; row < structureTable_->rowCount(); ++row) {
+            const auto& structure = result.model.structures()[static_cast<std::size_t>(row)];
+            auto* sillSpin =
+                qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnSill));
+            auto* rangeSpin =
+                qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnRange));
+            auto* minorRangeSpin = qobject_cast<QDoubleSpinBox*>(
+                structureTable_->cellWidget(row, kColumnMinorRange));
+            auto* angleSpin =
+                qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnAngle));
+            sillSpin->setValue(structure.sill);
+            rangeSpin->setValue(structure.rangeMajor);
+            minorRangeSpin->setValue(structure.rangeMinor);
+            angleSpin->setValue(structure.angleDeg);
+        }
+        // Changing the spin boxes above already triggers rebuildModel() via
+        // their existing valueChanged connections, so the chart/fit-score
+        // table refresh automatically -- no explicit call needed.
+
+        statusLabel_->setText(
+            QString("Auto-fit (anisotropic, %1 directions) %2 (cost %3, %4 iterations).")
+                .arg(usableDirections)
+                .arg(result.converged ? "converged" : "stopped")
+                .arg(result.finalCost)
+                .arg(result.iterations));
+        return true;
+    }
+
     vw::model::AutoFitParams params;
     params.initialNugget = nuggetSpin_->value();
-    params.maxLag = maxLagSpin_->value();
+    params.maxLag = maxLag;
 
     for (int row = 0; row < structureTable_->rowCount(); ++row) {
         auto* typeCombo = qobject_cast<QComboBox*>(structureTable_->cellWidget(row, kColumnType));
@@ -379,10 +448,32 @@ bool ModelTabWidget::runAutoFit() {
     // existing valueChanged connections (set up in addStructure()), so the
     // chart/fit-score table refresh automatically -- no explicit call needed.
 
-    statusLabel_->setText(QString("Auto-fit %1 (cost %2, %3 iterations).")
-                               .arg(result.converged ? "converged" : "stopped")
-                               .arg(result.finalCost)
-                               .arg(result.iterations));
+    if (isotropicOnlyCheckBox_->isChecked()) {
+        // The user explicitly asked for isotropic-only fitting -- unlike the
+        // "fewer than kMinDirectionsForAnisotropicFit usable directions"
+        // fallback (which merely leaves whatever Minor Range/Angle values
+        // were already there untouched), declare TRUE isotropy explicitly so
+        // the table doesn't show a freshly-fit Range next to a stale,
+        // unrelated Minor Range/Angle from an earlier anisotropic fit or
+        // manual edit.
+        for (int row = 0; row < structureTable_->rowCount(); ++row) {
+            auto* rangeSpin =
+                qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnRange));
+            auto* minorRangeSpin = qobject_cast<QDoubleSpinBox*>(
+                structureTable_->cellWidget(row, kColumnMinorRange));
+            auto* angleSpin =
+                qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnAngle));
+            minorRangeSpin->setValue(rangeSpin->value());
+            angleSpin->setValue(0.0);
+        }
+    }
+
+    statusLabel_->setText(
+        QString("Auto-fit%1 %2 (cost %3, %4 iterations).")
+            .arg(isotropicOnlyCheckBox_->isChecked() ? " (isotropic, forced)" : "")
+            .arg(result.converged ? "converged" : "stopped")
+            .arg(result.finalCost)
+            .arg(result.iterations));
     return true;
 }
 

@@ -101,6 +101,11 @@ int countUsableDirections(const vw::ExperimentalVariogram& experimental, double 
 // kMinDirectionsForAnisotropicFit usable directions exist in `experimental`,
 // or if fewer usable lags (summed across all directions) exist than free
 // parameters (1 + sum of 2-per-Power-structure or 5-per-other-structure).
+//
+// On success, the returned model's output is canonicalized: each fitted
+// structure's rangeMajor is guaranteed >= rangeMinor, with angleDeg
+// describing that major axis's direction accordingly (matching
+// NestedStructure's own doc comment defining angleDeg that way).
 AutoFitResult autoFitAnisotropic(const vw::ExperimentalVariogram& experimental,
                                   const AutoFitAnisotropicParams& params);
 

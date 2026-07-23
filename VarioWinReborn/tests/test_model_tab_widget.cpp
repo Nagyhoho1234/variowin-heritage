@@ -1,5 +1,6 @@
 // VarioWinReborn/tests/test_model_tab_widget.cpp
 #include <QtTest>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QLabel>
@@ -208,6 +209,107 @@ private slots:
         auto* sillSpinAfter = qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 1));
         QVERIFY(qAbs(sillSpinAfter->value() - sillBefore) > 0.01);
         QVERIFY(project.hasModel());
+    }
+
+    void autoFitFallsBackToIsotropicWithFewerThanThreeDirections() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        vw::variogram::ComputeParams vparams;
+        vparams.lagSpacing = 200.0;
+        vparams.numLags = 8;
+        vparams.directions = {vw::variogram::DirectionalParams{0.0, 22.5},
+                               vw::variogram::DirectionalParams{90.0, 22.5}}; // only 2 directions
+        QVERIFY(project.computeVariogram(vparams));
+
+        ModelTabWidget widget(&project);
+        widget.addStructure();
+        auto* table = widget.findChild<QTableWidget*>("structureTable");
+        auto* minorRangeSpin = qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 3));
+        auto* angleSpin = qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 4));
+        const double minorRangeBefore = minorRangeSpin->value();
+        const double angleBefore = angleSpin->value();
+
+        QVERIFY(widget.runAutoFit());
+
+        // Isotropic fallback path (existing behavior, unchanged): Minor
+        // Range/Angle are never touched by autoFitUnivariate.
+        QCOMPARE(minorRangeSpin->value(), minorRangeBefore);
+        QCOMPARE(angleSpin->value(), angleBefore);
+    }
+
+    void autoFitUsesAnisotropicPathWithThreeOrMoreDirections() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        vw::variogram::ComputeParams vparams;
+        vparams.lagSpacing = 200.0;
+        vparams.numLags = 8;
+        vparams.directions = {vw::variogram::DirectionalParams{0.0, 22.5},
+                               vw::variogram::DirectionalParams{60.0, 22.5},
+                               vw::variogram::DirectionalParams{120.0, 22.5}};
+        QVERIFY(project.computeVariogram(vparams));
+
+        ModelTabWidget widget(&project);
+        widget.addStructure();
+        auto* table = widget.findChild<QTableWidget*>("structureTable");
+        auto* minorRangeSpin = qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 3));
+        auto* angleSpin = qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 4));
+        minorRangeSpin->setValue(50.0); // deliberately different from the default rangeSpin=100.0
+        angleSpin->setValue(10.0);      // deliberately non-zero
+
+        QVERIFY(widget.runAutoFit());
+
+        // Anisotropic path ran: at least one of Minor Range/Angle moved away
+        // from the deliberately-set pre-fit values.
+        QVERIFY(qAbs(minorRangeSpin->value() - 50.0) > 0.01 ||
+                qAbs(angleSpin->value() - 10.0) > 0.01);
+        QVERIFY(project.hasModel());
+    }
+
+    void autoFitForcedIsotropicWhenIsotropicOnlyCheckedDespiteThreeOrMoreDirections() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        vw::variogram::ComputeParams vparams;
+        vparams.lagSpacing = 200.0;
+        vparams.numLags = 8;
+        // Same 3 directions as autoFitUsesAnisotropicPathWithThreeOrMoreDirections above --
+        // proves the anisotropic path WOULD run here too (enough directions are configured) if
+        // not for the checkbox forcing isotropic-only below.
+        vparams.directions = {vw::variogram::DirectionalParams{0.0, 22.5},
+                               vw::variogram::DirectionalParams{60.0, 22.5},
+                               vw::variogram::DirectionalParams{120.0, 22.5}};
+        QVERIFY(project.computeVariogram(vparams));
+
+        ModelTabWidget widget(&project);
+        widget.addStructure();
+        auto* table = widget.findChild<QTableWidget*>("structureTable");
+        auto* minorRangeSpin = qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 3));
+        auto* angleSpin = qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 4));
+        minorRangeSpin->setValue(50.0); // deliberately different from Sill/Range's fitted value --
+                                         // proves the forced-isotropic branch actively overwrites
+                                         // it to declare true isotropy, not just happens to agree
+        angleSpin->setValue(10.0);      // deliberately non-zero, same reason
+
+        auto* isotropicOnlyCheckBox = widget.findChild<QCheckBox*>("isotropicOnlyCheckBox");
+        QVERIFY(isotropicOnlyCheckBox != nullptr);
+        QVERIFY(!isotropicOnlyCheckBox->isChecked()); // unchecked by default -- preserves the
+                                                       // existing automatic behavior (including
+                                                       // both tests above) for every caller that
+                                                       // never touches the checkbox
+        isotropicOnlyCheckBox->setChecked(true);
+
+        QVERIFY(widget.runAutoFit());
+
+        QVERIFY(project.hasModel());
+        const auto& structure = project.model()->structures()[0];
+        // The forced-isotropic branch declares TRUE isotropy explicitly: rangeMinor is synced to
+        // the freshly fitted rangeMajor and angleDeg is reset to 0 -- proving the checkbox
+        // actually suppressed the anisotropic path (which, per the test above using these same 3
+        // directions, would otherwise have moved Minor Range/Angle away from an isotropic state),
+        // not just that it exists as an inert widget.
+        QCOMPARE(structure.rangeMinor, structure.rangeMajor);
+        QCOMPARE(structure.angleDeg, 0.0);
+        QCOMPARE(minorRangeSpin->value(), structure.rangeMajor);
+        QCOMPARE(angleSpin->value(), 0.0);
     }
 
     void experimentalSeriesSkipsEmptyLagBins() {
