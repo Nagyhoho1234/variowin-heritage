@@ -1212,3 +1212,36 @@ code impact.
 
 ## Plan 20 status: IN PROGRESS. Task 1/5 complete and closed. Proceeding to Task 2
 ## (ModelTabWidget 3D auto-fit dispatch to autoFit3D).
+
+## Task 2: complete (commits 3de9f8e..356c2d2, review clean)
+Added a 3D-first branch to ModelTabWidget::runAutoFit(): for a 3D dataset, builds
+AutoFitParams3D/FitStructureSpec3D from the structure table's current values (including Task 1's
+rangeVert/ang2/ang3 columns) and calls autoFit3D instead of the existing 2D isotropic/anisotropic
+logic, with an explicit pre-check against kMinDirectionsForFit3D before ever calling autoFit3D.
+angleDeg/ang2/ang3 are read as FIXED inputs and deliberately never written back after the fit --
+the single highest-risk behavior in this task, since a bug here would silently let a "fixed" angle
+drift on every re-fit with no obvious symptom.
+Reviewer treated this as the primary risk and verified it directly in code (the write-back loop
+touches only sill/rangeMajor/rangeMinor/rangeVert, confirmed by reading the actual lines) plus
+confirmed the new test asserts it via a real post-call QCOMPARE against the fixed input, not just
+"didn't crash." Cross-checked FitStructureSpec3D's 8-field brace-init order against the actual
+current auto_fit.hpp declaration field-for-field (a silently swapped pair, e.g.
+rangeMinor/rangeVert, would compile fine and silently produce wrong fits) -- no swap found.
+Confirmed the insufficient-directions guard is a genuine pre-check before autoFit3D is ever called,
+not an exception catch. Confirmed the 2D path is purely additive/untouched (0 deletions) and
+genuinely unreachable from the new 3D branch (every path returns before falling through).
+One test's input directions needed a data-density adjustment (dip 60/30->15/10 degrees, tolerance
+22.5->30) after the implementer diagnosed via direct lag-count inspection that GOSSAN.DAT's real
+elevation range (~108m) can't support steep-dip lag bins against its ~1500m+ horizontal extent.
+Reviewer independently re-measured the actual fixture (elevation range 108.3m, easting/northing
+spans ~1540m/~1075m) to confirm the numbers weren't fabricated, sanity-checked the trig (sin(60)
+needs ~346m vertical separation at the max requested lag, sin(15) needs ~104m -- within range),
+and confirmed only the test's INPUT parameters changed, never an assertion or tolerance on the
+fitted output, and confirmed the brief itself explicitly pre-authorized exactly this kind of
+adjustment. Independently rebuilt and reran on both Windows (forced clean rebuild, 29/29, plus
+31/31 individual QtTest slots confirmed by name) and Linux (forced rebuild via touch, 29/29).
+No Critical or Important issues. One cosmetic Suggestion: the 3D branch's write-back loop lacks a
+comment the 2D anisotropic branch has, noting spin-box changes auto-trigger rebuildModel().
+
+## Plan 20 status: IN PROGRESS. Task 2/5 complete and closed. Proceeding to Task 3
+## (VariogramTabWidget 3D dip direction picking).
