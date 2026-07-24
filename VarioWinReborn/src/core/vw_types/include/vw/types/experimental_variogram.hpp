@@ -42,6 +42,19 @@ struct DirectionalVariogram {
     std::optional<double> dipDeg = std::nullopt;
 };
 
+// Unit vector along a (azimuthDeg, dipDeg) direction, math convention:
+// azimuth 0 = East (+X), increasing counterclockwise; dip 0 = horizontal,
+// +90 = straight up (+Z). dip=0 reduces exactly to the 2D (cos(az), sin(az),
+// 0) vector used throughout this codebase's 2D paths. Shared building block
+// behind computeExperimentalVariogram's 3D path, autoFit3D, and the matching
+// synthetic-data test helper -- previously duplicated verbatim in all three.
+struct UnitVector3 {
+    double x = 0.0;
+    double y = 0.0;
+    double z = 0.0;
+};
+UnitVector3 unitVectorFromAzimuthDip(double azimuthDeg, double dipDeg);
+
 class ExperimentalVariogram {
 public:
     ExperimentalVariogram() = default;

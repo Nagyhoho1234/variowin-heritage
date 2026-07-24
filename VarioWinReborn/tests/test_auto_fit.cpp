@@ -25,6 +25,8 @@ using vw::model::FitStructureSpec3D;
 using vw::model::FitStructureSpecAniso;
 using vw::model::kMinDirectionsForAnisotropicFit;
 using vw::model::kMinDirectionsForFit3D;
+using vw::UnitVector3;
+using vw::unitVectorFromAzimuthDip;
 
 namespace {
 
@@ -85,11 +87,10 @@ ExperimentalVariogram syntheticMultiDirection3DFrom(
         DirectionalVariogram dv;
         dv.directionDeg = azDeg;
         dv.dipDeg = dipDeg;
-        const double azRad = azDeg * 3.14159265358979323846 / 180.0;
-        const double dipRad = dipDeg * 3.14159265358979323846 / 180.0;
-        const double ux = std::cos(dipRad) * std::cos(azRad);
-        const double uy = std::cos(dipRad) * std::sin(azRad);
-        const double uz = std::sin(dipRad);
+        const UnitVector3 u = unitVectorFromAzimuthDip(azDeg, dipDeg);
+        const double ux = u.x;
+        const double uy = u.y;
+        const double uz = u.z;
         for (int i = 1; i <= numLags; ++i) {
             const double lag = i * lagSpacing;
             VariogramLagBin bin;

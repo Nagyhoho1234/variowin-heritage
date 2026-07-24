@@ -38,6 +38,9 @@ bool modelTypeFromString(const QString& text, vw::ModelType* out) {
     return false;
 }
 
+// Does not persist rangeVert/ang2/ang3 (Phase 1 3D fields). Intentional: no
+// GUI path yet creates non-default values for them, so this stays lossless
+// until a future 3D-GUI-wiring plan extends persistence in lockstep.
 QJsonObject structureToJson(const vw::NestedStructure& s) {
     QJsonObject obj;
     obj["type"] = modelTypeToString(s.type);
@@ -48,6 +51,9 @@ QJsonObject structureToJson(const vw::NestedStructure& s) {
     return obj;
 }
 
+// Does not persist dipDeg (Phase 1 3D field). Intentional: no GUI path yet
+// creates non-default values for it, so this stays lossless until a future
+// 3D-GUI-wiring plan extends persistence in lockstep.
 QJsonObject directionToJson(const vw::variogram::DirectionalParams& d) {
     QJsonObject obj;
     obj["directionDeg"] = d.directionDeg;
@@ -422,6 +428,9 @@ bool Project::saveToFile(const QString& path, QString* errorMessage) const {
         cellObj["maxCellSize"] = p.maxCellSize;
         cellObj["numOffsets"] = p.numOffsets;
         cellObj["anisotropyY"] = p.anisotropyY;
+        // Does not persist anisotropyZ (Phase 1 3D field). Intentional: no GUI
+        // path yet creates a non-default value for it, so this stays lossless
+        // until a future 3D-GUI-wiring plan extends persistence in lockstep.
         cellObj["minimize"] = p.minimize;
         declusterObj["cellParams"] = cellObj;
     } else if (declusterMethod_ == DeclusterMethod::Polygonal) {

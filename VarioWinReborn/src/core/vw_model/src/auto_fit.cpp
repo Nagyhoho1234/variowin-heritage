@@ -692,11 +692,11 @@ AutoFitResult autoFit3D(const vw::ExperimentalVariogram& experimental,
 
     std::vector<FitLag3D> lags;
     for (const auto& direction : experimental.directions()) {
-        const double dirRad = direction.directionDeg * 3.14159265358979323846 / 180.0;
-        const double dipRad = direction.dipDeg.value() * 3.14159265358979323846 / 180.0;
-        const double ux = std::cos(dipRad) * std::cos(dirRad);
-        const double uy = std::cos(dipRad) * std::sin(dirRad);
-        const double uz = std::sin(dipRad);
+        const vw::UnitVector3 u =
+            vw::unitVectorFromAzimuthDip(direction.directionDeg, direction.dipDeg.value());
+        const double ux = u.x;
+        const double uy = u.y;
+        const double uz = u.z;
         for (const auto& bin : direction.lags) {
             if (bin.pairCount == 0) continue;
             if (params.maxLag > 0.0 && bin.meanDistance > params.maxLag) continue;

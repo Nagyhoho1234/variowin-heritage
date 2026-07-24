@@ -150,6 +150,10 @@ CellDeclusterResult declusterCell(const Dataset& dataset, int variableIndex,
     std::vector<double> bestWeights;
     double bestSize = params.minCellSize;
 
+    // Hoisted out of the loop below: is3D() is a pure query over an unchanging
+    // dataset, so it need only be evaluated once rather than once per candidate cell size.
+    const bool datasetIs3D = dataset.is3D();
+
     double cellSizeX = params.minCellSize - xinc;
     for (int lp = 0; lp <= params.numCellSizes; ++lp) {
         cellSizeX += xinc;
@@ -163,7 +167,7 @@ CellDeclusterResult declusterCell(const Dataset& dataset, int variableIndex,
         // dimension-agnostic. cellWeightsForSize (the 2D function) is
         // called with EXACTLY the same arguments as before this task, so
         // the 2D path's output is unchanged by construction.
-        auto weights = dataset.is3D()
+        auto weights = datasetIs3D
             ? cellWeightsForSize3D(points, cellSizeX, cellSizeY, cellSizeZ, params.numOffsets)
             : cellWeightsForSize(points, cellSizeX, cellSizeY, params.numOffsets);
 

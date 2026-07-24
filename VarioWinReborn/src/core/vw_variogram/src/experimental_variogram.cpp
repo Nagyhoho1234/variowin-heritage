@@ -44,15 +44,14 @@ vw::ExperimentalVariogram computeExperimentalVariogram3D(const Dataset& dataset,
     vw::ExperimentalVariogram result;
 
     for (const auto& dir : params.directions) {
-        const double dirRad = dir.directionDeg * kPi / 180.0;
-        const double dipRad = dir.dipDeg.value() * kPi / 180.0;
         // Unit search vector: dip=0 reduces exactly to the 2D (ux,uy)
         // vector below (uz=0, cos(dip)=1), the required 2D-reduction
         // property. dip=90 (straight up/down) collapses ux=uy=0
         // regardless of azimuth, since cos(90)=0.
-        const double ux = std::cos(dipRad) * std::cos(dirRad);
-        const double uy = std::cos(dipRad) * std::sin(dirRad);
-        const double uz = std::sin(dipRad);
+        const vw::UnitVector3 u = vw::unitVectorFromAzimuthDip(dir.directionDeg, dir.dipDeg.value());
+        const double ux = u.x;
+        const double uy = u.y;
+        const double uz = u.z;
         const double cosTolerance = std::cos(dir.angleToleranceDeg * kPi / 180.0);
 
         std::vector<double> sumH(static_cast<std::size_t>(params.numLags), 0.0);
@@ -155,8 +154,11 @@ vw::ExperimentalVariogram computeExperimentalVariogram3D(const Dataset& dataset,
 vw::ExperimentalVariogram computeExperimentalVariogram(const Dataset& dataset,
                                                          int variableIndex,
                                                          const ComputeParams& params) {
+    // Hoisted out of the loop below: is3D() is a pure query over an unchanging
+    // dataset, so it need only be evaluated once rather than once per direction.
+    const bool datasetIs3D = dataset.is3D();
     for (const auto& dir : params.directions) {
-        if (dataset.is3D() != dir.dipDeg.has_value()) {
+        if (datasetIs3D != dir.dipDeg.has_value()) {
             throw std::invalid_argument(
                 "computeExperimentalVariogram: a 3D dataset requires every direction to have "
                 "dipDeg set, and a 2D dataset requires none of them to -- mixing 2D and 3D "
@@ -165,7 +167,7 @@ vw::ExperimentalVariogram computeExperimentalVariogram(const Dataset& dataset,
         }
     }
 
-    if (dataset.is3D()) {
+    if (datasetIs3D) {
         return computeExperimentalVariogram3D(dataset, variableIndex, params);
     }
 
