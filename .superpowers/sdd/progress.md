@@ -1107,3 +1107,52 @@ guaranteed by simple per-iteration field read, verified by code inspection, not 
 
 ## Plan 19 status: ALL 7 TASKS COMPLETE AND CLOSED. Proceeding to the final whole-branch review
 ## on the most capable available model, per this codebase's established end-of-plan pattern.
+
+## Final whole-branch review: complete (range b577639..2fe5005, 34 commits)
+Dispatched on Opus (most capable available model, per this codebase's established end-of-plan
+pattern) against the design spec, the full plan, and a 413KB diff package covering the design-spec
+commit, plan commit, all 7 implementation commits, and interleaved ledger commits. Verdict:
+READY TO MERGE WITH FOLLOW-UP ITEMS. No Critical findings, no code-defect blockers.
+Confirmed independently (not inherited from the plan's own self-review): every design-spec section
+(Data Model, Direction Representation, Experimental Variogram Computation, Model & Anisotropy,
+Declustering, Export) is satisfied by the actual merged code; all four explicitly-out-of-scope
+items (3D grid/voxel visualization, free-rotation 3D auto-fit, 3D polygonal declustering, Surfer
+.GRD 3D export) genuinely stayed untouched (confirmed via codebase-wide keyword search, zero
+hits); all four cross-task interface seams checked directly in code (is3D() consumed identically
+by Task 3 and Task 6; autoFit3D validates dipDeg independently of Task 3's own dispatcher, proven
+non-bypassable; NestedStructure::rangeVert/ang2/ang3 semantics consistent from Task 5's writer
+through Task 4's reader to Task 7's export; the (dx,dy,dz)-from-(azimuth,dip) unit-vector
+construction is byte-identical between Task 3 and Task 5); independently rebuilt and reran the
+full suite (29/29, Windows); confirmed the single test-file deletion across all 7 tasks was a
+mechanical signature-only fix, not a changed expected value.
+Assessed the persistence gaps flagged during Tasks 4/6 reviews (Project.cpp doesn't persist
+NestedStructure's 3D fields or CellDeclusterParams::anisotropyZ) plus a third found during this
+pass (directionToJson doesn't persist dipDeg): traced that Phase 1 ships no GUI path capable of
+creating non-default values for any of these fields, so every GUI-reachable save/reload round-trip
+is lossless today -- correctly out of scope for Phase 1, not a merge blocker, but a real
+forward-coupling item for whichever future plan adds 3D GUI wiring (must extend persistence in
+lockstep or it will silently ship a lossy save).
+One Important item, framed as verification debt rather than a code defect: the GSLIB setrot.f
+rotation convention (Task 4, the plan's highest-risk element) was verified for internal
+self-consistency (3 independent from-scratch derivations agreeing, proven orthonormal, exact
+2D-reduction at defaults) but never checked against a live primary GSLIB source during
+implementation, since none was available. All internal math (evaluate, autoFit3D, experimental
+variogram) is trustworthy regardless, since internal consistency is what the internal test suite
+actually needs. The residual, narrower risk is confined to GSLIB par-file EXPORT interoperability
+(Task 7): whether an exported ang2/ang3 means the same anisotropy to a real external GSLIB install
+as it does internally -- specifically the `beta = -ang2` sign convention. Flagged to the user for
+resolution against their own gslib-reborn repo (a direct GSLIB derivative, likely containing the
+actual setrot.f source) since that is the fastest path to closing this out; if it doesn't match,
+the fix is localized to the r11..r33 block in evaluateStructureAnisotropic3D
+(variogram_model.cpp).
+Three non-blocking Suggestions: (1) extract a shared unitVectorFromAzimuthDip() helper to replace
+3 verbatim copies of the same construction (experimental_variogram.cpp, auto_fit.cpp, a test
+helper) and remove future silent-divergence risk; (2) add code comments at Project.cpp's three
+non-persisting JSON blocks documenting the intentional Phase-1 persistence gap for the next GUI-
+wiring implementer; (3) hoist the now-O(n) is3D() result out of two per-item loops
+(experimental_variogram.cpp, cell_declustering.cpp) -- negligible cost today, cheap to fix.
+
+## Plan 19 status: COMPLETE. All 7 tasks implemented, individually reviewed and approved, and the
+## final whole-branch review returned READY TO MERGE WITH FOLLOW-UP ITEMS (no Critical, one
+## Important verification-debt item requiring the user's own GSLIB source to close, three
+## non-blocking Suggestions deferred pending user direction on whether to apply them now).
