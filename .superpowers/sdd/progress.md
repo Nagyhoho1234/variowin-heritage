@@ -1245,3 +1245,39 @@ comment the 2D anisotropic branch has, noting spin-box changes auto-trigger rebu
 
 ## Plan 20 status: IN PROGRESS. Task 2/5 complete and closed. Proceeding to Task 3
 ## (VariogramTabWidget 3D dip direction picking).
+
+## Task 3: complete (commits f25dfdb..807319e, review clean after one fix-and-re-review cycle)
+Added VariogramTabWidget's dipSpin_/dipLabel_ (shown only for 3D datasets), extended
+directionList_'s stored payload from {dir,tol} to {dir,tol,dipVariant} (invalid QVariant, never a
+stored 0.0, whenever dip is inapplicable), and added a pre-compute dimensionality-mismatch check
+to compute(). Implementer made and disclosed three sound deviations from the brief's literal text
+(all independently verified correct by review, not just trusted): statusLabel_ needed an
+objectName it was missing (required for findChild lookups); the constructor's initial
+dip-visibility needed to read live Project state instead of an unconditional false (a widget can
+legitimately be constructed against an already-3D Project); and isVisible() was replaced with
+isVisibleTo(this) in production code paths (addDirection()/compute()'s fallback), since plain
+isVisible() depends on the WHOLE ancestor chain being shown -- a real production bug in the
+original plan's own prescribed code, since a background (non-active) GUI tab would make
+isVisible() falsely report false regardless of setVisible(true), silently dropping dip on every
+add. Reviewer mutation-tested this specific fix by reverting to isVisible() and watching the suite
+fail, then restoring and reverifying clean.
+The implementer also self-disclosed (rather than silently leaving) a real gap: refreshFromProject()
+never restored dipSpin_ from a replayed direction's dipDeg before calling addDirection(), so a
+reloaded 3D project would silently overwrite every direction's dip with a stale/default value
+instead of its persisted value -- confirmed by review to be WORSE than initially hypothesized
+(silent overwrite via already-visible dipSpin_, not merely "skipped"), and confirmed as the exact
+silent-0.0-corruption failure mode this whole plan exists to prevent. Controller judged this a
+required fix (not a deferrable follow-up) given the plan's own stated .vwproj persistence goal, and
+dispatched a fix-and-re-review cycle rather than approving with a known gap. Fix: gate
+dipSpin_->setValue(*d.dipDeg) on d.dipDeg.has_value(), placed before addDirection() in the same
+loop iteration; also closed the accompanying Suggestion (dipLabel_ needed an objectName too) in the
+same pass. New regression test added and independently mutation-tested TWICE -- once by the fix's
+own implementer, once again independently by the re-reviewer (reverted just the fix line, rebuilt,
+watched the exact test fail with the exact stale value 0 vs expected 25, restored, reverified
+clean, 29/29 both platforms both times). Re-review also confirmed the "leave dipSpin_ alone when
+dipDeg unset" isolation holds even under a hypothetical mixed 2D/3D-history replay, since
+addDirection()'s dip-store decision is gated on isVisibleTo (driven by dataset dimensionality),
+never on dipSpin_'s raw numeric value. No Critical or Important issues remain.
+
+## Plan 20 status: IN PROGRESS. Task 3/5 complete and closed. Proceeding to Task 4
+## (DataTabWidget Y/Z decluster anisotropy controls, disable Polygonal for 3D).
