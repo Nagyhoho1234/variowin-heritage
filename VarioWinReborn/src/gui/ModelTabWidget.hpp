@@ -67,6 +67,7 @@ public slots:
 private slots:
     void browseAndExport();
     void refreshChart();
+    void refreshDimensionality();
 
 private:
     Project* project_;

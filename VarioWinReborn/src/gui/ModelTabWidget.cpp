@@ -31,6 +31,9 @@ constexpr int kColumnSill = 1;
 constexpr int kColumnRange = 2;
 constexpr int kColumnMinorRange = 3;
 constexpr int kColumnAngle = 4;
+constexpr int kColumnRangeVert = 5;
+constexpr int kColumnAng2 = 6;
+constexpr int kColumnAng3 = 7;
 
 constexpr int kCvColumnX = 0;
 constexpr int kCvColumnY = 1;
@@ -59,10 +62,11 @@ ModelTabWidget::ModelTabWidget(Project* project, QWidget* parent)
     nuggetSpin_->setRange(0.0, 1e9);
     nuggetSpin_->setDecimals(4);
 
-    structureTable_ = new QTableWidget(0, 5, this);
+    structureTable_ = new QTableWidget(0, 8, this);
     structureTable_->setObjectName("structureTable");
-    structureTable_->setHorizontalHeaderLabels(
-        {"Type", "Sill", "Range / Exponent", "Minor Range", "Angle (deg)"});
+    structureTable_->setHorizontalHeaderLabels({"Type", "Sill", "Range / Exponent", "Minor Range",
+                                                 "Angle (deg)", "Vert. Range", "Ang2 (dip)",
+                                                 "Ang3 (rotation)"});
     structureTable_->horizontalHeader()->setStretchLastSection(true);
     structureTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
 
@@ -134,6 +138,8 @@ ModelTabWidget::ModelTabWidget(Project* project, QWidget* parent)
     connect(crossValidateButton_, &QPushButton::clicked, this,
             &ModelTabWidget::runCrossValidation);
     connect(project_, &Project::variogramChanged, this, &ModelTabWidget::refreshChart);
+    connect(project_, &Project::datasetChanged, this, &ModelTabWidget::refreshDimensionality);
+    refreshDimensionality();
 }
 
 void ModelTabWidget::addStructure() {
@@ -190,6 +196,31 @@ void ModelTabWidget::addStructure() {
     connect(angleSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
             &ModelTabWidget::rebuildModel);
 
+    auto* rangeVertSpin = new QDoubleSpinBox(structureTable_);
+    rangeVertSpin->setRange(0.0001, 1e9);
+    rangeVertSpin->setValue(100.0); // matches minorRangeSpin's own default -- isotropic-vertical until adjusted
+    rangeVertSpin->setDecimals(4);
+    structureTable_->setCellWidget(row, kColumnRangeVert, rangeVertSpin);
+
+    auto* ang2Spin = new QDoubleSpinBox(structureTable_);
+    ang2Spin->setRange(-90.0, 90.0);
+    ang2Spin->setValue(0.0);
+    ang2Spin->setDecimals(2);
+    structureTable_->setCellWidget(row, kColumnAng2, ang2Spin);
+
+    auto* ang3Spin = new QDoubleSpinBox(structureTable_);
+    ang3Spin->setRange(0.0, 360.0);
+    ang3Spin->setValue(0.0);
+    ang3Spin->setDecimals(2);
+    structureTable_->setCellWidget(row, kColumnAng3, ang3Spin);
+
+    connect(rangeVertSpin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
+            &ModelTabWidget::rebuildModel);
+    connect(ang2Spin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
+            &ModelTabWidget::rebuildModel);
+    connect(ang3Spin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
+            &ModelTabWidget::rebuildModel);
+
     rebuildModel();
 }
 
@@ -215,6 +246,12 @@ void ModelTabWidget::rebuildModel() {
             qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnMinorRange));
         auto* angleSpin =
             qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnAngle));
+        auto* rangeVertSpin =
+            qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnRangeVert));
+        auto* ang2Spin =
+            qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnAng2));
+        auto* ang3Spin =
+            qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnAng3));
 
         vw::NestedStructure structure;
         structure.type = modelTypeForComboIndex(typeCombo->currentIndex());
@@ -222,6 +259,9 @@ void ModelTabWidget::rebuildModel() {
         structure.rangeMajor = rangeSpin->value();
         structure.rangeMinor = minorRangeSpin->value(); // was: rangeSpin->value() (isotropic-only)
         structure.angleDeg = angleSpin->value();          // was: hardcoded 0.0
+        structure.rangeVert = rangeVertSpin->value();
+        structure.ang2 = ang2Spin->value();
+        structure.ang3 = ang3Spin->value();
         model.addStructure(structure);
     }
 
@@ -609,6 +649,12 @@ void ModelTabWidget::refreshFromProject() {
             qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnMinorRange));
         auto* angleSpin =
             qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnAngle));
+        auto* rangeVertSpin =
+            qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnRangeVert));
+        auto* ang2Spin =
+            qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnAng2));
+        auto* ang3Spin =
+            qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnAng3));
 
         int typeIndex = 0;
         switch (structure.type) {
@@ -623,6 +669,9 @@ void ModelTabWidget::refreshFromProject() {
         rangeSpin->setValue(structure.rangeMajor);
         minorRangeSpin->setValue(structure.rangeMinor);
         angleSpin->setValue(structure.angleDeg);
+        rangeVertSpin->setValue(structure.rangeVert);
+        ang2Spin->setValue(structure.ang2);
+        ang3Spin->setValue(structure.ang3);
     }
 
     // Needed even though the loop above already triggers rebuildModel()
@@ -634,4 +683,12 @@ void ModelTabWidget::refreshFromProject() {
     // that case.
     rebuildModel();
     statusLabel_->setText("Loaded model from project file.");
+}
+
+void ModelTabWidget::refreshDimensionality() {
+    const bool is3D = project_->hasDataset() && project_->dataset()->is3D();
+    structureTable_->setColumnHidden(kColumnRangeVert, !is3D);
+    structureTable_->setColumnHidden(kColumnAng2, !is3D);
+    structureTable_->setColumnHidden(kColumnAng3, !is3D);
+    isotropicOnlyCheckBox_->setVisible(!is3D);
 }

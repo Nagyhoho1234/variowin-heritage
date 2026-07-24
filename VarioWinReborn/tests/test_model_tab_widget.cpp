@@ -390,7 +390,17 @@ private slots:
         widget.addStructure();
 
         auto* table = widget.findChild<QTableWidget*>("structureTable");
-        QCOMPARE(table->columnCount(), 5); // Type, Sill, Range, Minor Range, Angle
+        // Deviation from this test's original expected value (documented, per this
+        // codebase's established root-cause-first pattern -- see
+        // autoFitStatusReportsStalledDistinctlyFromConverged's precedent above):
+        // structureTable_ unconditionally grows to 8 columns (Type, Sill, Range,
+        // Minor Range, Angle, Vert. Range, Ang2, Ang3) as of the 3D anisotropy
+        // columns change -- columns 5/6/7 are merely HIDDEN (QTableWidget::
+        // setColumnHidden), not removed, for a 2D/no-dataset project like this
+        // one, so columnCount() itself is unaffected by dimensionality and stays
+        // 8 even here. 5 was correct before that change and is not achievable
+        // going forward without contradicting the 8-column requirement.
+        QCOMPARE(table->columnCount(), 8);
         QVERIFY(table->cellWidget(0, 3) != nullptr); // Minor Range
         QVERIFY(table->cellWidget(0, 4) != nullptr); // Angle
     }
@@ -530,6 +540,99 @@ private slots:
         auto* summaryLabel = widget.findChild<QLabel*>("cvSummaryLabel");
         QVERIFY(summaryLabel != nullptr);
         QVERIFY(!summaryLabel->text().isEmpty());
+    }
+
+    void threeDColumnsHiddenForDefaultProjectAndShownAfter3DLoad() {
+        Project project;
+        ModelTabWidget widget(&project);
+        auto* table = widget.findChild<QTableWidget*>("structureTable");
+        QVERIFY(table->isColumnHidden(5));
+        QVERIFY(table->isColumnHidden(6));
+        QVERIFY(table->isColumnHidden(7));
+
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5, 3));
+
+        QVERIFY(!table->isColumnHidden(5));
+        QVERIFY(!table->isColumnHidden(6));
+        QVERIFY(!table->isColumnHidden(7));
+    }
+
+    void threeDColumnsHideAgainAfterReloadingAs2D() {
+        Project project;
+        ModelTabWidget widget(&project);
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5, 3));
+        auto* table = widget.findChild<QTableWidget*>("structureTable");
+        QVERIFY(!table->isColumnHidden(5));
+
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5)); // reload, no Z column
+
+        QVERIFY(table->isColumnHidden(5));
+        QVERIFY(table->isColumnHidden(6));
+        QVERIFY(table->isColumnHidden(7));
+    }
+
+    void isotropicOnlyCheckBoxHiddenFor3DProjectAndVisibleFor2D() {
+        Project project;
+        ModelTabWidget widget(&project);
+        widget.show();
+        auto* checkBox = widget.findChild<QCheckBox*>("isotropicOnlyCheckBox");
+        QVERIFY(checkBox->isVisible());
+
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5, 3));
+        QVERIFY(!checkBox->isVisible());
+
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        QVERIFY(checkBox->isVisible());
+    }
+
+    void addStructureFillsNewColumnsWithDefaultsAndTheyFlowIntoProjectModel() {
+        Project project;
+        ModelTabWidget widget(&project);
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5, 3));
+
+        widget.addStructure();
+        auto* table = widget.findChild<QTableWidget*>("structureTable");
+        auto* rangeVertSpin = qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 5));
+        auto* ang2Spin = qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 6));
+        auto* ang3Spin = qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 7));
+        QVERIFY(rangeVertSpin);
+        QVERIFY(ang2Spin);
+        QVERIFY(ang3Spin);
+        QCOMPARE(ang2Spin->value(), 0.0);
+        QCOMPARE(ang3Spin->value(), 0.0);
+
+        rangeVertSpin->setValue(55.0);
+        ang2Spin->setValue(15.0);
+        ang3Spin->setValue(30.0);
+
+        QVERIFY(project.hasModel());
+        const auto& structure = project.model()->structures()[0];
+        QCOMPARE(structure.rangeVert, 55.0);
+        QCOMPARE(structure.ang2, 15.0);
+        QCOMPARE(structure.ang3, 30.0);
+    }
+
+    void refreshFromProjectRestoresThreeDColumnValues() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5, 3));
+        vw::VariogramModel model;
+        vw::NestedStructure s{vw::ModelType::Spherical, 2.0, 100.0, 50.0, 30.0};
+        s.rangeVert = 70.0;
+        s.ang2 = 12.0;
+        s.ang3 = 8.0;
+        model.addStructure(s);
+        project.setModel(model);
+
+        ModelTabWidget widget(&project);
+        widget.refreshFromProject();
+
+        auto* table = widget.findChild<QTableWidget*>("structureTable");
+        auto* rangeVertSpin = qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 5));
+        auto* ang2Spin = qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 6));
+        auto* ang3Spin = qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 7));
+        QCOMPARE(rangeVertSpin->value(), 70.0);
+        QCOMPARE(ang2Spin->value(), 12.0);
+        QCOMPARE(ang3Spin->value(), 8.0);
     }
 };
 
