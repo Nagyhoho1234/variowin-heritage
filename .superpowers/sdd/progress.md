@@ -1281,3 +1281,33 @@ never on dipSpin_'s raw numeric value. No Critical or Important issues remain.
 
 ## Plan 20 status: IN PROGRESS. Task 3/5 complete and closed. Proceeding to Task 4
 ## (DataTabWidget Y/Z decluster anisotropy controls, disable Polygonal for 3D).
+
+## Task 4: complete (commits 4d17081..7c9eff2, review clean)
+Added DataTabWidget's anisotropyYSpin_ (always visible -- closes a real pre-existing 2D gap,
+CellDeclusterParams::anisotropyY was already persisted by Project.cpp but had no GUI control) and
+anisotropyZSpin_/anisotropyZLabel_ (shown only for 3D datasets); disabled/auto-reset-to-Cell the
+"Polygonal" decluster-method combo entry whenever the loaded dataset is 3D (GEOS polygonal
+declustering is a hard 2D wall). Having just learned from Task 3 that a near-identical class of bug
+(new field's visibility restored on project reload, but not its VALUE) required a full
+fix-and-re-review cycle, the controller proactively identified the same shape of gap already
+present in this task's own brief -- DataTabWidget::refreshFromProject()'s existing decluster-restore
+block never extended to read anisotropyY/anisotropyZ back from lastCellDeclusterParams() -- and
+instructed the implementer to close it as part of Task 4 itself, with its own test, rather than
+let it surface as a separate finding. The implementer complied and the reviewer independently
+mutation-tested the fix (deleted the two setValue lines, rebuilt, watched the new
+refreshFromProjectRestoresAnisotropyYAndZFromCellDeclusterParams test fail, restored, reverified
+clean) rather than trusting the implementer's own claim. Reviewer also mutation-tested the
+Polygonal-disable/reset logic itself (commented out the reset block, watched the flagship test
+fail, restored, reverified clean), confirmed all other brief-prescribed code matches verbatim
+against the live files, confirmed the pre-existing (unrelated, correctly untouched)
+CellDeclusterParams::minimize GUI/persistence gap, and confirmed no infinite-loop risk from
+setCurrentIndex(0)'s re-trigger of the existing enable/disable lambda. Independently rebuilt and
+reran on both Windows and Linux, 29/29 both. No Critical or Important issues. One Suggestion
+(non-blocking): add a defensive null-check/comment on updateDimensionalityUI()'s QStandardItemModel
+cast for future robustness, not a live bug today. Reviewer also flagged forward (informational,
+already correctly scoped into Task 5's brief, not a new finding): Project.cpp's JSON persistence
+still needs anisotropyZ added -- confirmed already present in Task 5's brief.
+
+## Plan 20 status: IN PROGRESS. Task 4/5 complete and closed. Proceeding to Task 5
+## (Project persistence: rangeVert/ang2/ang3, dipDeg, anisotropyZ round-trip through .vwproj) --
+## the final task of this plan.
