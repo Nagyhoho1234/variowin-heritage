@@ -1169,3 +1169,20 @@ for the internal `angleDeg` field already storing the Math-convention angle (set
 90-angleDeg conversion only at export time -- not a discrepancy). GSLIB par-file export
 interoperability is now verified against real GSLIB source, not merely internal self-consistency.
 No code change required -- the implementation was already correct. Item closed.
+
+## Final-review suggestions: applied (commit 7c45d26)
+Extracted vw::unitVectorFromAzimuthDip (placed in vw_types alongside DirectionalParams/
+DirectionalVariogram, avoiding any new circular dependency between vw_types/vw_variogram/
+vw_model) to replace the 3-way verbatim-duplicated (azimuth,dip)-to-unit-vector construction in
+experimental_variogram.cpp, auto_fit.cpp, and test_auto_fit.cpp's synthetic-data helper; added
+short comments at Project.cpp's three JSON blocks documenting the intentional Phase-1 persistence
+gap (rangeVert/ang2/ang3, dipDeg, anisotropyZ) for the next GUI-wiring plan; hoisted the two
+redundant per-loop dataset.is3D() calls (experimental_variogram.cpp, cell_declustering.cpp) into
+locals computed once beforehand. Pure refactor, no numerical or behavioral change -- confirmed
+bit-identical via full suite on both platforms, 29/29, same count and expected values as before.
+
+## Plan 19: FULLY COMPLETE. All 7 tasks implemented and individually reviewed (clean or fixed and
+## re-reviewed). Final whole-branch review: ready to merge with follow-up items, no Critical, one
+## Important item (setrot.f primary-source verification) since closed against the user's own
+## gslib-reborn repo with an exact term-by-term match, and three non-blocking Suggestions since
+## applied. VarioWinReborn 3D Support -- Phase 1 (Core Data Model & Math) is done.
