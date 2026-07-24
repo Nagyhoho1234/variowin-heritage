@@ -273,6 +273,95 @@ std::vector<std::vector<double>> computeJacobianAniso(const std::vector<double>&
     return J;
 }
 
+struct FitLag3D {
+    double dx;
+    double dy;
+    double dz;
+    double value;
+    double weight;
+};
+
+std::size_t numParamsFor3D(const std::vector<vw::model::FitStructureSpec3D>& specs) {
+    std::size_t n = 1; // nugget
+    for (const auto& spec : specs) {
+        n += (spec.type == vw::ModelType::Power) ? 2 : 4;
+    }
+    return n;
+}
+
+// theta -> 3D VariogramModel. Layout per structure: Power gets
+// [sill_raw, exponent_raw] (2 slots, same square/logistic reparameterization
+// as buildModel/buildModelAniso above). Every other type gets
+// [sill_raw, rangeMajor_raw, rangeMinor_raw, rangeVert_raw] (4 slots) --
+// NO angle slots, since angleDeg/ang2/ang3 are FIXED inputs taken directly
+// from each spec (fixedAngleDeg/fixedAng2/fixedAng3), not fit.
+vw::VariogramModel buildModel3D(const std::vector<double>& theta,
+                                 const std::vector<vw::model::FitStructureSpec3D>& specs) {
+    vw::VariogramModel model;
+    model.setNugget(theta[0] * theta[0]);
+
+    std::size_t idx = 1;
+    for (const auto& spec : specs) {
+        vw::NestedStructure structure;
+        structure.type = spec.type;
+        structure.angleDeg = spec.fixedAngleDeg;
+        structure.ang2 = spec.fixedAng2;
+        structure.ang3 = spec.fixedAng3;
+        if (spec.type == vw::ModelType::Power) {
+            structure.sill = theta[idx] * theta[idx];
+            const double exponent = 2.0 / (1.0 + std::exp(-theta[idx + 1]));
+            structure.rangeMajor = exponent;
+            structure.rangeMinor = exponent;
+            structure.rangeVert = exponent;
+            idx += 2;
+        } else {
+            structure.sill = theta[idx] * theta[idx];
+            structure.rangeMajor = theta[idx + 1] * theta[idx + 1];
+            structure.rangeMinor = theta[idx + 2] * theta[idx + 2];
+            structure.rangeVert = theta[idx + 3] * theta[idx + 3];
+            idx += 4;
+        }
+        model.addStructure(structure);
+    }
+    return model;
+}
+
+std::vector<double> computeResiduals3D(const std::vector<double>& theta,
+                                        const std::vector<vw::model::FitStructureSpec3D>& specs,
+                                        const std::vector<FitLag3D>& lags) {
+    const auto model = buildModel3D(theta, specs);
+    std::vector<double> residuals(lags.size());
+    for (std::size_t i = 0; i < lags.size(); ++i) {
+        const double modelValue = model.evaluate(lags[i].dx, lags[i].dy, lags[i].dz);
+        residuals[i] = std::sqrt(lags[i].weight) * (modelValue - lags[i].value);
+    }
+    return residuals;
+}
+
+std::vector<std::vector<double>> computeJacobian3D(
+    const std::vector<double>& theta, const std::vector<vw::model::FitStructureSpec3D>& specs,
+    const std::vector<FitLag3D>& lags) {
+    const std::size_t m = lags.size();
+    const std::size_t n = theta.size();
+    std::vector<std::vector<double>> J(m, std::vector<double>(n, 0.0));
+
+    for (std::size_t j = 0; j < n; ++j) {
+        const double h = std::max(1e-6, 1e-6 * std::abs(theta[j]));
+        std::vector<double> thetaPlus = theta;
+        std::vector<double> thetaMinus = theta;
+        thetaPlus[j] += h;
+        thetaMinus[j] -= h;
+
+        const auto rPlus = computeResiduals3D(thetaPlus, specs, lags);
+        const auto rMinus = computeResiduals3D(thetaMinus, specs, lags);
+
+        for (std::size_t i = 0; i < m; ++i) {
+            J[i][j] = (rPlus[i] - rMinus[i]) / (2.0 * h);
+        }
+    }
+    return J;
+}
+
 } // namespace
 
 AutoFitResult autoFitUnivariate(const vw::DirectionalVariogram& experimental,
@@ -570,6 +659,160 @@ AutoFitResult autoFitAnisotropic(const vw::ExperimentalVariogram& experimental,
 
     AutoFitResult result;
     result.model = buildModelAniso(theta, types);
+    result.finalCost = cost;
+    result.finalGradientNorm = finalGradientNorm;
+    result.iterations = iter;
+    result.converged = converged;
+    result.stalled = stalled;
+    return result;
+}
+
+AutoFitResult autoFit3D(const vw::ExperimentalVariogram& experimental,
+                         const AutoFitParams3D& params) {
+    if (params.structures.empty()) {
+        throw std::invalid_argument("autoFit3D: at least one structure is required");
+    }
+
+    for (const auto& direction : experimental.directions()) {
+        if (!direction.dipDeg.has_value()) {
+            throw std::invalid_argument(
+                "autoFit3D: every direction in experimental must have dipDeg set (found a "
+                "2D-only direction) -- a fixed-angle 3D fit requires genuinely 3D experimental "
+                "data");
+        }
+    }
+
+    const int usableDirections = countUsableDirections(experimental, params.maxLag);
+    if (usableDirections < kMinDirectionsForFit3D) {
+        throw std::invalid_argument(
+            "autoFit3D: at least " + std::to_string(kMinDirectionsForFit3D) +
+            " directions with usable lags are required to jointly constrain 3 independent "
+            "range magnitudes (found " + std::to_string(usableDirections) + ")");
+    }
+
+    std::vector<FitLag3D> lags;
+    for (const auto& direction : experimental.directions()) {
+        const double dirRad = direction.directionDeg * 3.14159265358979323846 / 180.0;
+        const double dipRad = direction.dipDeg.value() * 3.14159265358979323846 / 180.0;
+        const double ux = std::cos(dipRad) * std::cos(dirRad);
+        const double uy = std::cos(dipRad) * std::sin(dirRad);
+        const double uz = std::sin(dipRad);
+        for (const auto& bin : direction.lags) {
+            if (bin.pairCount == 0) continue;
+            if (params.maxLag > 0.0 && bin.meanDistance > params.maxLag) continue;
+            lags.push_back({bin.meanDistance * ux, bin.meanDistance * uy, bin.meanDistance * uz,
+                             bin.variogramValue, static_cast<double>(bin.pairCount)});
+        }
+    }
+
+    const std::size_t numParams = numParamsFor3D(params.structures);
+    if (lags.size() < numParams) {
+        throw std::invalid_argument(
+            "autoFit3D: not enough usable experimental lags (across all directions) for the "
+            "requested number of parameters");
+    }
+
+    std::vector<double> theta(numParams);
+    theta[0] = std::sqrt(std::max(1e-6, params.initialNugget));
+    std::size_t idx = 1;
+    for (const auto& spec : params.structures) {
+        theta[idx] = std::sqrt(std::max(1e-6, spec.initialSill));
+        if (spec.type == vw::ModelType::Power) {
+            const double e0 = std::clamp(spec.initialRangeMajor, 0.01, 1.99);
+            theta[idx + 1] = std::log(e0 / (2.0 - e0));
+            idx += 2;
+        } else {
+            theta[idx + 1] = std::sqrt(std::max(1e-6, spec.initialRangeMajor));
+            theta[idx + 2] = std::sqrt(std::max(1e-6, spec.initialRangeMinor));
+            theta[idx + 3] = std::sqrt(std::max(1e-6, spec.initialRangeVert));
+            idx += 4;
+        }
+    }
+
+    auto residuals = computeResiduals3D(theta, params.structures, lags);
+    double cost = costFromResiduals(residuals);
+
+    double lambda = 1e-3;
+    const double nu = 2.0;
+    bool converged = false;
+    bool stalled = false;
+    double initialGradientNorm = 0.0;
+    double finalGradientNorm = 0.0;
+    int iter = 0;
+
+    for (; iter < params.maxIterations; ++iter) {
+        auto J = computeJacobian3D(theta, params.structures, lags);
+
+        const std::size_t n = numParams;
+        std::vector<std::vector<double>> JtJ(n, std::vector<double>(n, 0.0));
+        std::vector<double> Jtr(n, 0.0);
+        for (std::size_t i = 0; i < lags.size(); ++i) {
+            for (std::size_t a = 0; a < n; ++a) {
+                Jtr[a] += J[i][a] * residuals[i];
+                for (std::size_t b = 0; b < n; ++b) {
+                    JtJ[a][b] += J[i][a] * J[i][b];
+                }
+            }
+        }
+
+        const double gradientNorm = gradientL2Norm(Jtr);
+        if (iter == 0) {
+            initialGradientNorm = gradientNorm;
+        }
+        finalGradientNorm = gradientNorm;
+
+        bool stepAccepted = false;
+        for (int attempt = 0; attempt < 30 && !stepAccepted; ++attempt) {
+            std::vector<std::vector<double>> A = JtJ;
+            for (std::size_t d = 0; d < n; ++d) {
+                A[d][d] += lambda * std::max(JtJ[d][d], 1e-12);
+            }
+            std::vector<double> negJtr(n);
+            for (std::size_t a = 0; a < n; ++a) negJtr[a] = -Jtr[a];
+
+            std::vector<double> delta;
+            try {
+                delta = solveLinearSystem(A, negJtr);
+            } catch (const std::runtime_error&) {
+                lambda *= nu;
+                continue;
+            }
+
+            std::vector<double> newTheta(n);
+            for (std::size_t a = 0; a < n; ++a) newTheta[a] = theta[a] + delta[a];
+
+            auto newResiduals = computeResiduals3D(newTheta, params.structures, lags);
+            const double newCost = costFromResiduals(newResiduals);
+
+            if (newCost < cost) {
+                theta = newTheta;
+                residuals = newResiduals;
+                const double improvement = cost - newCost;
+                cost = newCost;
+                lambda = std::max(lambda / nu, 1e-12);
+                stepAccepted = true;
+                if (improvement < 1e-12 * (cost + 1e-12)) {
+                    const bool gradientVanished =
+                        gradientNorm < kGradientRelativeTolerance * initialGradientNorm +
+                                           kGradientAbsoluteFloor;
+                    if (gradientVanished) {
+                        converged = true;
+                    } else {
+                        stalled = true;
+                    }
+                }
+            } else {
+                lambda *= nu;
+            }
+        }
+
+        if (!stepAccepted || converged || stalled) {
+            break;
+        }
+    }
+
+    AutoFitResult result;
+    result.model = buildModel3D(theta, params.structures);
     result.finalCost = cost;
     result.finalGradientNorm = finalGradientNorm;
     result.iterations = iter;

@@ -130,4 +130,78 @@ int countUsableDirections(const vw::ExperimentalVariogram& experimental, double 
 AutoFitResult autoFitAnisotropic(const vw::ExperimentalVariogram& experimental,
                                   const AutoFitAnisotropicParams& params);
 
+struct FitStructureSpec3D {
+    vw::ModelType type;
+    double initialSill;
+    double initialRangeMajor;
+    double initialRangeMinor; // ignored (physically meaningless) for ModelType::Power
+    double initialRangeVert;  // ignored (physically meaningless) for ModelType::Power
+    // Held FIXED (not fit) at these values for this structure -- this is a
+    // fixed-angle 3D auto-fit. Manual model building is fixed-angle by
+    // construction (a user building a 3D model by hand always sets
+    // angleDeg/ang2/ang3 directly, exactly as 2D manual fitting already
+    // requires setting angleDeg directly today), and there is no
+    // free-rotation 3D auto-fit concept in this plan (no clean
+    // unconstrained-optimizer analogue to 2D's cos2theta/sin2theta trick
+    // for three simultaneous rotation angles -- research-grade, explicitly
+    // deferred). Ignored (physically meaningless) for ModelType::Power.
+    double fixedAngleDeg;
+    double fixedAng2;
+    double fixedAng3;
+};
+
+struct AutoFitParams3D {
+    double initialNugget = 0.0;
+    std::vector<FitStructureSpec3D> structures;
+    // Only experimental lags with meanDistance <= maxLag are used; <= 0
+    // means no limit, same convention as AutoFitParams::maxLag.
+    double maxLag = 0.0;
+    int maxIterations = 200;
+};
+
+// Minimum number of distinct USABLE 3D directions ((azimuth,dip) pairs)
+// required to jointly constrain a structure's 3 independent range
+// magnitudes (rangeMajor, rangeMinor, rangeVert). Unlike
+// kMinDirectionsForAnisotropicFit (which exists because a 2D anisotropy
+// ellipse has 3 geometric degrees of freedom including a FITTED angle),
+// autoFit3D's angles are FIXED inputs, not fit parameters -- the unknowns
+// here are literally the 3 range magnitudes, and a single direction can at
+// best constrain one combined reduced-range value per lag, so 3 directions
+// spanning genuinely different (azimuth,dip) combinations are still
+// required to separate them. Numerically equal to
+// kMinDirectionsForAnisotropicFit but declared as its own constant since
+// the underlying reasons are different and could diverge in a future
+// revision (e.g. a hypothetical free-rotation 3D fit).
+inline constexpr int kMinDirectionsForFit3D = 3;
+
+// Fits nugget + each structure's (sill, rangeMajor, rangeMinor, rangeVert)
+// via Levenberg-Marquardt, jointly against EVERY usable direction in
+// `experimental` simultaneously -- the multi-direction pattern from
+// autoFitAnisotropic, extended to 3 range magnitudes instead of 2 (and with
+// angleDeg/ang2/ang3 held FIXED at each structure's
+// fixedAngleDeg/fixedAng2/fixedAng3, never fit -- see FitStructureSpec3D's
+// doc comment). Each residual uses VariogramModel::evaluate(dx,dy,dz),
+// with (dx,dy,dz) derived from each lag's own direction's
+// (directionDeg,dipDeg) and meanDistance, weighted by pairCount, exactly
+// mirroring autoFitAnisotropic's residual construction. ModelType::Power
+// structures are fit exactly as autoFitUnivariate/autoFitAnisotropic fit
+// them (sill + bounded exponent only, no rangeMinor/rangeVert parameters),
+// matching evaluate(dx,dy,dz)'s own Power fallback to isotropic.
+//
+// countUsableDirections (declared above, from autoFitAnisotropic) is reused
+// unchanged here -- its "at least one usable lag bin" logic is purely about
+// pairCount/meanDistance filtering, dimension-agnostic, so no separate "3D"
+// variant is needed.
+//
+// Throws std::invalid_argument if params.structures is empty; if any
+// direction in `experimental` does not have dipDeg set (every direction
+// used by a 3D fit must itself be 3D -- checked directly by this function,
+// not merely inherited from computeExperimentalVariogram's own validation,
+// since a caller could hand-construct an ExperimentalVariogram bypassing
+// that); if fewer than kMinDirectionsForFit3D usable directions exist; or
+// if fewer usable lags (summed across all directions) exist than free
+// parameters (1 + sum of 2-per-Power-structure or 4-per-other-structure).
+AutoFitResult autoFit3D(const vw::ExperimentalVariogram& experimental,
+                         const AutoFitParams3D& params);
+
 } // namespace vw::model
