@@ -1023,3 +1023,34 @@ confirmed this is Task 7's (export) concern, not a gap in Task 4.
 
 ## Plan 19 status: IN PROGRESS. Task 4/7 complete and closed. Proceeding to Task 5
 ## (fixed-angle 3D auto-fit -- autoFitUnivariate's 3D sibling, core-library-only, no GUI wiring).
+
+## Task 5: complete (commits 9375a11..de6cef4, review clean)
+Implemented autoFit3D: fixed-angle multi-direction Levenberg-Marquardt fitter for 3D range
+magnitudes (nugget, sill, rangeMajor, rangeMinor, rangeVert per structure), holding
+angleDeg/ang2/ang3 fixed at caller-supplied values -- direct 3D extension of the existing 2D
+autoFitAnisotropic pattern, deliberately no angle-fitting (no clean 3D analogue to 2D's
+cos2theta/sin2theta trick for 3 simultaneous angles; free-rotation 3D auto-fit stays out of scope
+per the design spec). Core-library-only, no GUI wiring in this task.
+Both convergence tests initially failed to converge from the brief's exact seeds -- the same
+ill-conditioned-LM false-convergence signature documented in this codebase's prior-plan
+precedents (Plans 8/10/15). Implementer diagnosed via a from-scratch Python reimplementation of
+the exact LM algorithm, iteration-traced, then grid-searched for a robust replacement seed with
+confirmed margins; adjusted only two initial-guess values (test 1's isotropic range seed
+60.0->50.0, test 2's Spherical initialSill 3.0->5.0), no tolerances or assertions loosened.
+Reviewer independently verified rather than trusting the report: diffed actual file contents
+against the brief's prescribed code byte-for-byte (only the two documented seed deviations
+found, everything else verbatim), confirmed angles are genuinely never fit -- theta vector layout
+has no angle slot, and both convergence tests assert QCOMPARE (exact equality, not tolerance) on
+the fitted-back angleDeg/ang2/ang3 matching the fixed inputs -- confirmed the (dx,dy,dz)
+direction-vector construction is textually identical to Task 3's, empirically proved
+throwsWhenAnyDirectionLacksDipDeg is non-vacuous (disabled the check, rebuilt, watched it
+actually fail with a different exception type, then cleanly restored and reverified clean),
+confirmed the diff is pure addition (0 deletions, existing autoFitAnisotropic/autoFitUnivariate
+untouched, 18/18 pre-existing AutoFitTest slots pass with original values), and independently
+rebuilt/reran the full suite on both Windows and Linux (29/29 both, including all 25 AutoFitTest
+slots by name). No Critical or Important issues. Suggestions only (non-blocking, pre-existing
+patterns not new debt): auto_fit.cpp now slightly over the project's 800-line guideline; the
+repeated pi literal predates this task.
+
+## Plan 19 status: IN PROGRESS. Task 5/7 complete and closed. Proceeding to Task 6
+## (3D cell declustering -- extends cell_declustering.cpp's 2D grid logic to a 3rd axis).
