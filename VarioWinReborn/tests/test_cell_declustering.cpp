@@ -5,6 +5,7 @@
 
 using vw::Dataset;
 using vw::geometry::cellWeightsForSize;
+using vw::geometry::cellWeightsForSize3D;
 using vw::geometry::declusterCell;
 using vw::geometry::CellDeclusterParams;
 
@@ -176,6 +177,95 @@ private slots:
         QVERIFY(qAbs(weights[0] - 0.75) < 1e-9);
         QVERIFY(qAbs(weights[1] - 0.5) < 1e-9);
         QVERIFY(qAbs(weights[2] - 0.75) < 1e-9);
+    }
+
+    // Hand-traced 3D example, numOffsets=1 for simplicity. Points A(0,0,0),
+    // B(0,1,0) share an XY cell under cellSize=3 (same as the flagship 2D
+    // test above); C(0,0,10) shares that SAME XY position with A but has
+    // z=10, which cellSizeZ=3 must split into a DIFFERENT cell from A/B
+    // (icz differs: floor(10/3)=3 vs floor(0/3)=0) -- proving the Z axis
+    // genuinely participates rather than being silently ignored.
+    //
+    // xo1=xmin-0.01=-0.01, yo1=ymin-0.01=-0.01, zo1=zmin-0.01=-0.01.
+    // icx for all three points: x=0 -> floor((0+0.01)/3)=0.
+    // icy: A,B -> floor((0+0.01)/3)=0, floor((1+0.01)/3)=0. C -> y=0 -> 0.
+    // icz: A,B -> z=0 -> floor((0+0.01)/3)=0. C -> z=10 -> floor((10+0.01)/3)=3.
+    // -> A,B share cell (0,0,0) (count 2); C alone in cell (0,0,3) (count 1).
+    // sumInvCount = 1/2+1/2+1 = 2, normalizer = 1/2.
+    // wt(A)=wt(B) = (1/2)*(1/2) = 1/4. wt(C) = (1/1)*(1/2) = 1/2.
+    void cellWeightsForSize3DMatchesHandTracedExample() {
+        std::vector<vw::DataPoint> points = {
+            {0.0, 0.0, {1.0}, 1.0, 0.0},
+            {0.0, 1.0, {1.0}, 1.0, 0.0},
+            {0.0, 0.0, {1.0}, 1.0, 10.0},
+        };
+
+        auto weights = cellWeightsForSize3D(points, 3.0, 3.0, 3.0, 1);
+
+        QCOMPARE(weights.size(), std::size_t(3));
+        QVERIFY(qAbs(weights[0] - 0.25) < 1e-9);
+        QVERIFY(qAbs(weights[1] - 0.25) < 1e-9);
+        QVERIFY(qAbs(weights[2] - 0.5) < 1e-9);
+    }
+
+    void declusterCellHandles3DDatasetAndNormalizesToSumN() {
+        Dataset ds({"v"}, {
+            {0.0, 0.0, {10.0}, 1.0, 0.0},
+            {0.0, 1.0, {20.0}, 1.0, 0.0},
+            {0.0, 0.0, {30.0}, 1.0, 10.0},
+        });
+        QVERIFY(ds.is3D());
+
+        CellDeclusterParams params;
+        params.numCellSizes = 1;
+        params.minCellSize = 3.0;
+        params.maxCellSize = 3.0;
+        params.numOffsets = 1;
+        params.anisotropyY = 1.0;
+        params.anisotropyZ = 1.0;
+        params.minimize = true;
+
+        auto result = declusterCell(ds, 0, params);
+
+        QCOMPARE(result.weights.size(), std::size_t(3));
+        double sum = 0.0;
+        for (double w : result.weights) sum += w;
+        QVERIFY(qAbs(sum - 3.0) < 1e-9);
+        // Un-normalized 0.25,0.25,0.5 (sum=1.0) rescaled by facto=3/1=3:
+        QVERIFY(qAbs(result.weights[0] - 0.75) < 1e-9);
+        QVERIFY(qAbs(result.weights[1] - 0.75) < 1e-9);
+        QVERIFY(qAbs(result.weights[2] - 1.5) < 1e-9);
+    }
+
+    void declusterCellStill2DPathUnchangedForA2DDataset() {
+        // Regression guard: a 2D dataset run through the SAME declusterCell
+        // entry point must still dispatch to the untouched
+        // cellWeightsForSize (not cellWeightsForSize3D) and reproduce this
+        // codebase's original flagship 2D result exactly.
+        Dataset ds({"v"}, {
+            {0.0, 0.0, {1.0}, 1.0},
+            {0.0, 1.0, {1.0}, 1.0},
+            {5.0, 5.0, {1.0}, 1.0},
+            {5.0, 6.0, {1.0}, 1.0},
+        });
+        QVERIFY(!ds.is3D());
+
+        CellDeclusterParams params;
+        params.numCellSizes = 1;
+        params.minCellSize = 3.0;
+        params.maxCellSize = 3.0;
+        params.numOffsets = 1;
+        params.anisotropyY = 1.0;
+        params.minimize = true;
+
+        auto result = declusterCell(ds, 0, params);
+
+        QCOMPARE(result.weights.size(), std::size_t(4));
+        double sum = 0.0;
+        for (double w : result.weights) sum += w;
+        QVERIFY(qAbs(sum - 4.0) < 1e-9);
+        QVERIFY(qAbs(result.weights[0] - (2.0 / 3.0)) < 1e-9);
+        QVERIFY(qAbs(result.weights[2] - (4.0 / 3.0)) < 1e-9);
     }
 };
 
