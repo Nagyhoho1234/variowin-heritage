@@ -47,9 +47,10 @@ std::string formatVariogramModel(const VariogramModel& model) {
     for (const auto& s : model.structures()) {
         const double ang1 = toGslibAzimuth(s.angleDeg);
         out << gslibModelCode(s.type) << "    " << formatNumber(s.sill) << "  "
-            << formatNumber(ang1) << "   0.0   0.0             \\it,cc,ang1,ang2,ang3\n";
+            << formatNumber(ang1) << "   " << formatNumber(s.ang2) << "   "
+            << formatNumber(s.ang3) << "             \\it,cc,ang1,ang2,ang3\n";
         out << "         " << formatNumber(s.rangeMajor) << "  "
-            << formatNumber(s.rangeMinor) << "  " << formatNumber(s.rangeMajor)
+            << formatNumber(s.rangeMinor) << "  " << formatNumber(s.rangeVert)
             << "        \\a_hmax, a_hmin, a_vert\n";
     }
 

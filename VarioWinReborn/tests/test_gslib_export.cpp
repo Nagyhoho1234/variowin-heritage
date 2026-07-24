@@ -56,6 +56,33 @@ private slots:
         auto text = QString::fromStdString(formatVariogramModel(m));
         QCOMPARE(text.count("\n"), 5); // nst/nugget line + 2*(it/cc line + aa line) - 1 trailing
     }
+
+    void populatesRealAng2Ang3AndAVertFrom3DFields() {
+        VariogramModel m;
+        NestedStructure s{ModelType::Spherical, 1.0, 100.0, 50.0, 0.0};
+        s.rangeVert = 25.0;
+        s.ang2 = 15.0;
+        s.ang3 = 45.0;
+        m.addStructure(s);
+
+        auto text = QString::fromStdString(formatVariogramModel(m));
+        // Math 0deg (East) -> GSLIB ang1 = 90-0 = 90.
+        QVERIFY(text.contains("90.0   15.0   45.0")); // ang1, ang2, ang3
+        QVERIFY(text.contains("100.0  50.0  25.0"));  // a_hmax, a_hmin, a_vert
+    }
+
+    void defaultConstructedStructureStillExportsIsotropicVerticalAndZeroAngles() {
+        // Regression guard: a 3D-oblivious caller's structure (built the
+        // old, pre-3D way) must still export EXACTLY as before -- ang2=0.0,
+        // ang3=0.0, a_vert=a_hmax -- now sourced from the real fields
+        // (which default to exactly those values) rather than hardcoded
+        // literals.
+        VariogramModel m;
+        m.addStructure(NestedStructure{ModelType::Spherical, 1.0, 5.0, 5.0, 30.0});
+        auto text = QString::fromStdString(formatVariogramModel(m));
+        QVERIFY(text.contains("60.0   0.0   0.0"));
+        QVERIFY(text.contains("5.0  5.0  5.0"));
+    }
 };
 
 QTEST_APPLESS_MAIN(TestGslibExport)
