@@ -407,6 +407,89 @@ bool ModelTabWidget::runAutoFit() {
     statusLabel_->repaint(); // force a synchronous paint before the blocking fit below
     QApplication::setOverrideCursor(Qt::WaitCursor);
 
+    if (project_->hasDataset() && project_->dataset()->is3D()) {
+        if (usableDirections < vw::model::kMinDirectionsForFit3D) {
+            QApplication::restoreOverrideCursor();
+            statusLabel_->setText(
+                QString("Auto-fit failed: need at least %1 usable 3D directions to fit "
+                        "(currently have %2).")
+                    .arg(vw::model::kMinDirectionsForFit3D)
+                    .arg(usableDirections));
+            return false;
+        }
+
+        vw::model::AutoFitParams3D params3D;
+        params3D.initialNugget = nuggetSpin_->value();
+        params3D.maxLag = maxLag;
+
+        for (int row = 0; row < structureTable_->rowCount(); ++row) {
+            auto* typeCombo =
+                qobject_cast<QComboBox*>(structureTable_->cellWidget(row, kColumnType));
+            auto* sillSpin =
+                qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnSill));
+            auto* rangeSpin =
+                qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnRange));
+            auto* minorRangeSpin = qobject_cast<QDoubleSpinBox*>(
+                structureTable_->cellWidget(row, kColumnMinorRange));
+            auto* angleSpin =
+                qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnAngle));
+            auto* rangeVertSpin = qobject_cast<QDoubleSpinBox*>(
+                structureTable_->cellWidget(row, kColumnRangeVert));
+            auto* ang2Spin =
+                qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnAng2));
+            auto* ang3Spin =
+                qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnAng3));
+            params3D.structures.push_back(
+                {modelTypeForComboIndex(typeCombo->currentIndex()), sillSpin->value(),
+                 rangeSpin->value(), minorRangeSpin->value(), rangeVertSpin->value(),
+                 angleSpin->value(), ang2Spin->value(), ang3Spin->value()});
+        }
+
+        vw::model::AutoFitResult result3D;
+        try {
+            result3D = vw::model::autoFit3D(*project_->variogram(), params3D);
+        } catch (const std::exception& e) {
+            QApplication::restoreOverrideCursor();
+            statusLabel_->setText("Auto-fit failed: " + QString::fromStdString(e.what()));
+            return false;
+        }
+
+        nuggetSpin_->setValue(result3D.model.nugget());
+        for (int row = 0; row < structureTable_->rowCount(); ++row) {
+            const auto& structure = result3D.model.structures()[static_cast<std::size_t>(row)];
+            auto* sillSpin =
+                qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnSill));
+            auto* rangeSpin =
+                qobject_cast<QDoubleSpinBox*>(structureTable_->cellWidget(row, kColumnRange));
+            auto* minorRangeSpin = qobject_cast<QDoubleSpinBox*>(
+                structureTable_->cellWidget(row, kColumnMinorRange));
+            auto* rangeVertSpin = qobject_cast<QDoubleSpinBox*>(
+                structureTable_->cellWidget(row, kColumnRangeVert));
+            sillSpin->setValue(structure.sill);
+            rangeSpin->setValue(structure.rangeMajor);
+            minorRangeSpin->setValue(structure.rangeMinor);
+            rangeVertSpin->setValue(structure.rangeVert);
+            // angleDeg/ang2/ang3 intentionally NOT written back -- autoFit3D
+            // holds them fixed, they are unchanged from the values already
+            // in the table (which is exactly what was passed in as
+            // fixedAngleDeg/fixedAng2/fixedAng3 above).
+        }
+
+        const QString convergenceWord3D =
+            result3D.converged
+                ? "converged"
+                : (result3D.stalled
+                       ? "stalled (ill-conditioned fit -- try different initial values)"
+                       : "stopped");
+        statusLabel_->setText(QString("Auto-fit (3D, %1 directions) %2 (cost %3, %4 iterations).")
+                                   .arg(usableDirections)
+                                   .arg(convergenceWord3D)
+                                   .arg(result3D.finalCost)
+                                   .arg(result3D.iterations));
+        QApplication::restoreOverrideCursor();
+        return true;
+    }
+
     if (usableDirections >= vw::model::kMinDirectionsForAnisotropicFit &&
         !isotropicOnlyCheckBox_->isChecked()) {
         vw::model::AutoFitAnisotropicParams params;

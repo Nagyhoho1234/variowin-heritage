@@ -12,6 +12,8 @@
 #include "LineChartWidget.hpp"
 #include "ModelTabWidget.hpp"
 #include "Project.hpp"
+#include "vw/model/auto_fit.hpp"
+#include "vw/types/experimental_variogram.hpp"
 
 class TestModelTabWidget : public QObject {
     Q_OBJECT
@@ -610,6 +612,74 @@ private slots:
         QCOMPARE(structure.rangeVert, 55.0);
         QCOMPARE(structure.ang2, 15.0);
         QCOMPARE(structure.ang3, 30.0);
+    }
+
+    void runAutoFitDispatchesToAutoFit3DForA3DDataset() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5, 3));
+
+        // Deviation from the brief's design-only directions (documented, per the brief's own
+        // "inspect lags, adjust only inputs, don't loosen assertions" instruction -- this
+        // codebase's established root-cause-first pattern, matching
+        // autoFitStatusReportsStalledDistinctlyFromConverged's precedent above): the brief
+        // proposed dip=60/30 with a 22.5 deg tolerance, chosen without checking the fixture's
+        // actual geometry. GOSSAN.DAT's elevation column spans only ~108m while its horizontal
+        // extent spans ~1500-2500m (measured directly from the fixture) -- since the 3D lag
+        // distance h is sqrt(dx^2+dy^2+dz^2) and the direction cone is centered on the full
+        // (azimuth,dip) unit vector, a 60-degree dip requires dz ~= h*sin(60) ~= 0.87h, so only
+        // lag bins with h <~ 108/0.87 =~ 124 are geometrically possible at all -- confirmed by
+        // inspection (project.variogram()->directions()[i].lags pair counts) to leave the
+        // dip=60 direction with only 1/8 usable lags and the dip=30 direction with 3/8, a
+        // genuine data-density shortfall, not a bug in the dispatch code below. Reducing the
+        // dip magnitudes to 15/10 degrees and widening angleToleranceDeg from 22.5 to 30
+        // degrees (both azimuth directions keep dip=0, unaffected) brings every direction to
+        // 8/8 usable lags, confirmed by the same inspection.
+        vw::variogram::ComputeParams computeParams;
+        computeParams.lagSpacing = 50.0;
+        computeParams.numLags = 8;
+        computeParams.directions = {
+            {0.0, 30.0, 0.0}, {90.0, 30.0, 0.0}, {0.0, 30.0, 15.0}, {45.0, 30.0, 10.0}};
+        QVERIFY(project.computeVariogram(computeParams));
+
+        ModelTabWidget widget(&project);
+        widget.addStructure();
+        auto* table = widget.findChild<QTableWidget*>("structureTable");
+        auto* rangeSpin = qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 2));
+        auto* minorRangeSpin = qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 3));
+        auto* angleSpin = qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 4));
+        auto* rangeVertSpin = qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 5));
+        rangeSpin->setValue(80.0);
+        minorRangeSpin->setValue(80.0);
+        rangeVertSpin->setValue(80.0);
+        angleSpin->setValue(0.0); // fixed angle -- must come back unchanged, never fit
+
+        const bool ok = widget.runAutoFit();
+
+        QVERIFY(ok);
+        QCOMPARE(angleSpin->value(), 0.0); // angle held fixed, not fit
+        auto* statusLabel = widget.findChild<QLabel*>("statusLabel");
+        QVERIFY(statusLabel->text().contains("converged") || statusLabel->text().contains("stalled") ||
+                statusLabel->text().contains("stopped"));
+    }
+
+    void runAutoFitReportsInsufficientDirectionsFor3DWithoutCallingAutoFit3D() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5, 3));
+
+        vw::variogram::ComputeParams computeParams;
+        computeParams.lagSpacing = 50.0;
+        computeParams.numLags = 8;
+        computeParams.directions = {{0.0, 22.5, 0.0}, {90.0, 22.5, 0.0}}; // only 2, need 3
+        QVERIFY(project.computeVariogram(computeParams));
+
+        ModelTabWidget widget(&project);
+        widget.addStructure();
+
+        const bool ok = widget.runAutoFit();
+
+        QVERIFY(!ok);
+        auto* statusLabel = widget.findChild<QLabel*>("statusLabel");
+        QVERIFY(statusLabel->text().contains("3 usable 3D directions"));
     }
 
     void refreshFromProjectRestoresThreeDColumnValues() {
