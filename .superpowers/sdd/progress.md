@@ -1404,3 +1404,29 @@ before applying, not applied blindly) -- 29/29 both platforms, no test needed mo
 ## since applied. VarioWinReborn 3D Support -- Phase 2 (GUI Wiring) is done: a user can now build/
 ## edit a 3D anisotropic model, pick 3D (azimuth,dip) directions, run 3D cell declustering, and
 ## persist all of it through .vwproj, entirely through the existing GUI.
+
+## Decluster curve chart plan: complete (commits ba82aca..0191dd0, review clean)
+Single-task plan. Added a LineChartWidget to DataTabWidget's decluster group, populated from
+Project::declusterResult()->curve (cell size vs. declustered mean, already computed by every cell-
+declustering run but never displayed before now) after a successful decluster, cleared on failure.
+Reviewer independently verified: transcription matches the plan verbatim; both new tests are
+non-vacuous (the point-count assertion cross-checked against cell_declustering.cpp's actual
+inclusive loop bound confirming numCellSizes+1 candidates, not just the doc comment; the chart-vs-
+Project cross-check compares every point, not just sizes; the failure test exercises a genuine
+no-dataset early-return path); the polygonal-declustering else-branch is correct because
+Project::declusterPolygon() genuinely resets declusterResult_ to empty (confirmed by reading the
+actual line, not assumed from the plan's own comment); the diff is purely additive to
+runDeclustering() with zero regression to its existing mean-computation/transform-resync logic;
+independently rebuilt and reran on both Windows and Linux, 29/29 both. No Critical, Important, or
+Suggestion issues -- clean approval on first pass.
+
+## Kriged grid design spec: written and committed (docs/superpowers/specs/2026-07-24-kriged-grid-
+## design.md), grounded directly in the live GridTabWidget.cpp/ordinary_kriging.hpp code (no
+## data-driven kriged grid exists anywhere in this app today, 2D or 3D -- kriging is currently only
+## used point-by-point for cross-validation). Scope: dimension-agnostic ordinaryKrigingEstimate3D +
+## krigGrid/krigGrid3D driver functions + new Grid3D type + a 2D "Kriged Map" panel in GridTabWidget
+## (auto-derives bounds from dataset extent, reuses PixelMapWidget). 3D visualization UI stays
+## explicitly out of scope, matching the original 3D plans' own boundary. Performance risk flagged
+## explicitly (O(gridSize^2 * N^3), comparable to one full LOOCV run on the GOSSAN fixture, mitigated
+## via the same wait-cursor pattern already established for auto-fit/cross-validation, not a new
+## threading model). Presented to the user for review; awaiting confirmation before writing-plans.
