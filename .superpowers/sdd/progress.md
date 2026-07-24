@@ -1376,3 +1376,31 @@ diverge only if the default range ever changes.
 
 ## Plan 20 status: ALL 5 TASKS COMPLETE AND CLOSED. Final review clean (no Critical/Important).
 ## Applying the 5 non-blocking suggestions next, per this session's established end-of-plan pattern.
+
+## Final-review suggestions: applied (commit a90f488)
+Reworded the stale comment in Project::computeVariogram (previously claimed a 3D-aware direction UI
+was "future work" -- Task 3 shipped it; now describes the try/catch as a defensive backstop for the
+project-reload replay path, which bypasses VariogramTabWidget's own pre-check). Connected
+DataTabWidget::updateDimensionalityUI() to Project::datasetChanged, matching the other two widgets'
+trigger pattern -- verified idempotent first (pure function of project_'s current state, no toggling
+logic) before wiring it up, so the resulting double-invocation on some paths is harmless. Removed the
+ordering dependency in ModelTabWidget::refreshFromProject()/VariogramTabWidget::refreshFromProject()
+on datasetChanged having already fired: ModelTabWidget now calls refreshDimensionality() explicitly;
+VariogramTabWidget's dip-visibility toggle was extracted out of handleUpstreamDataChanged() into a
+new updateDipVisibility() helper (since handleUpstreamDataChanged() also clears the chart/table and
+sets a "data changed upstream" status message that would be wrong to trigger during a project-load
+refresh) and both handleUpstreamDataChanged() and refreshFromProject() now call the extracted
+helper. Added Project::datasetIs3D() (hasDataset() && dataset()->is3D()) and replaced the ~5
+duplicated occurrences of that predicate across ModelTabWidget.cpp/VariogramTabWidget.cpp/
+DataTabWidget.cpp with it. Changed ModelTabWidget's rangeVertSpin default from a hardcoded literal
+to reading rangeSpin's live value at row-creation time, keeping it in lockstep with rangeSpin's own
+default. Pure refactor plus two narrowly-scoped behavioral robustness fixes (both verified safe
+before applying, not applied blindly) -- 29/29 both platforms, no test needed modification.
+
+## Plan 20: FULLY COMPLETE. All 5 tasks implemented and individually reviewed (one fix-and-re-review
+## cycle on Task 3; the same bug class proactively prevented from recurring on Tasks 4 and 5 by
+## flagging it at dispatch time rather than discovering it via review). Final whole-branch review:
+## ready to merge with follow-up items, no Critical, no Important, five non-blocking Suggestions
+## since applied. VarioWinReborn 3D Support -- Phase 2 (GUI Wiring) is done: a user can now build/
+## edit a 3D anisotropic model, pick 3D (azimuth,dip) directions, run 3D cell declustering, and
+## persist all of it through .vwproj, entirely through the existing GUI.
