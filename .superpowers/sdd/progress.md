@@ -1337,3 +1337,42 @@ genuinely achieved with no open gaps. No Critical, Important, or Suggestion issu
 ## Plan 20 status: ALL 5 TASKS COMPLETE AND CLOSED (one fix-and-re-review cycle on Task 3; two
 ## proactively-prevented repeats of that same bug class on Tasks 4/5 by flagging it in advance at
 ## dispatch time). Proceeding to the final whole-branch review on the most capable available model.
+
+## Final whole-branch review: complete (range 035c7b3..e09d904, 13 commits)
+Dispatched on Opus against the design spec, the full plan, and a 163KB diff package covering the
+design-spec commit, plan commit, all 5 implementation commits (including the Task 3 fix), and
+interleaved ledger commits. Verdict: READY TO MERGE WITH FOLLOW-UP ITEMS. No Critical or Important
+findings.
+Confirmed independently (not inherited from the plan's own self-review): every design-spec section
+(Architecture, ModelTabWidget, VariogramTabWidget, DataTabWidget, Project Persistence) is satisfied
+by the actual merged code; all out-of-scope items (new core-library functions, 3D GDAL vector
+support, grid/voxel viz, free-rotation auto-fit, 3D polygonal declustering, Surfer .GRD 3D export,
+decluster curve display) genuinely stayed untouched (zero core-library files touched, term-scanned
+the whole diff, no hits); the is3D()-driven show/hide predicate is applied identically across all
+three widgets (though DataTabWidget uses manual call-sites instead of a datasetChanged connection --
+correct today, flagged as a Suggestion for future-drift risk); VariogramTabWidget's dimensionality
+pre-check and ModelTabWidget's autoFit3D dispatch both correctly defer to the same core-library
+countUsableDirections/kMinDirectionsForFit3D semantics rather than duplicating divergent logic.
+Did a fresh, skeptical, independent sweep (not trusting any single prior task review) of ALL THREE
+widgets' refreshFromProject() methods specifically hunting for a fourth instance of the
+"new field not restored on reload" bug pattern that recurred three times across this plan --
+confirmed all four new-field restorations (ModelTabWidget's rangeVert/ang2/ang3, VariogramTabWidget's
+dipDeg, DataTabWidget's anisotropyY and anisotropyZ) are genuinely present and each independently
+regression-tested; confirmed the one remaining theoretical gap (a dip-less direction picking up a
+stale dipSpin_ value on 3D reload) is actually unreachable given how saveToFile/loadFromFile/
+computeVariogram interact. Independently rebuilt and reran the full suite (29/29, Linux). Confirmed
+the sanctioned Task-1 columnCount() test-value change is the ONLY pre-existing test touched anywhere
+across all 5 tasks.
+Five non-blocking Suggestions: (1) a stale comment in Project::computeVariogram still claims 3D
+direction UI is "future work," which Task 3 shipped -- needs rewording; (2) DataTabWidget's
+dimensionality-refresh trigger differs structurally from the other two widgets (manual call-sites vs
+a datasetChanged connection) -- future-drift risk, not a current bug; (3) ModelTabWidget/
+VariogramTabWidget's own refreshFromProject() don't explicitly call their dimensionality-refresh
+method (currently benign, covered by the datasetChanged connection's ordering, but an ordering
+dependency worth removing); (4) the is3D()-driven predicate is duplicated ~5 times across widgets,
+worth factoring into a shared helper; (5) ModelTabWidget's rangeVert spin box initializes to a
+literal 100.0 instead of reading rangeSpin's live default -- observationally identical today, would
+diverge only if the default range ever changes.
+
+## Plan 20 status: ALL 5 TASKS COMPLETE AND CLOSED. Final review clean (no Critical/Important).
+## Applying the 5 non-blocking suggestions next, per this session's established end-of-plan pattern.
