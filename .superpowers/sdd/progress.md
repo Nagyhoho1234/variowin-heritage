@@ -1156,3 +1156,16 @@ wiring implementer; (3) hoist the now-O(n) is3D() result out of two per-item loo
 ## final whole-branch review returned READY TO MERGE WITH FOLLOW-UP ITEMS (no Critical, one
 ## Important verification-debt item requiring the user's own GSLIB source to close, three
 ## non-blocking Suggestions deferred pending user direction on whether to apply them now).
+
+## setrot.f primary-source verification: CLOSED
+Fetched the actual `setrot.f` from the user's `gslib-reborn` repo (github.com/Nagyhoho1234/
+gslib-reborn/blob/main/gslib/setrot.f) -- a direct GSLIB derivative, the authoritative primary
+source the final review's Important finding asked for. Diffed it term-by-term against
+`evaluateStructureAnisotropic3D` (variogram_model.cpp): all 9 rotation-matrix entries (r11..r33,
+including the sint*sinb*cosa cross terms) match exactly; the critical `beta = -ang2*DEG2RAD` sign
+convention matches exactly; `theta = ang3*DEG2RAD` matches exactly; `alpha` matches once accounting
+for the internal `angleDeg` field already storing the Math-convention angle (setrot.f's own
+`alpha = 90-ang1` derivation, confirmed consistent with Task 7's `toGslibAzimuth` doing that same
+90-angleDeg conversion only at export time -- not a discrepancy). GSLIB par-file export
+interoperability is now verified against real GSLIB source, not merely internal self-consistency.
+No code change required -- the implementation was already correct. Item closed.
