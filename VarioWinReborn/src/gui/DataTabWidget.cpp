@@ -218,6 +218,16 @@ DataTabWidget::DataTabWidget(Project* project, QWidget* parent)
     connect(applyTransformButton_, &QPushButton::clicked, this, &DataTabWidget::runTransform);
     connect(transformCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
             [this](int index) { logShiftSpin_->setEnabled(index == 1); });
+    // Mirrors ModelTabWidget::refreshDimensionality() and
+    // VariogramTabWidget::handleUpstreamDataChanged()'s existing
+    // Project::datasetChanged connections. updateDimensionalityUI() is a
+    // pure function of project_'s current state (its only side effect --
+    // resetting declusterMethodCombo_ off "Polygonal" for a newly-3D
+    // dataset -- is idempotent), so it is safe to also invoke it here even
+    // on paths that already call it manually afterward (confirmLoad(),
+    // loadVectorFieldAndRefresh(), refreshFromProject()): the manual call
+    // just re-runs the same now-settled state a second time.
+    connect(project_, &Project::datasetChanged, this, &DataTabWidget::updateDimensionalityUI);
 
     anisotropyZSpin_->setVisible(false);
     anisotropyZLabel_->setVisible(false);
@@ -580,7 +590,7 @@ void DataTabWidget::refreshTable() {
 }
 
 void DataTabWidget::updateDimensionalityUI() {
-    const bool is3D = project_->hasDataset() && project_->dataset()->is3D();
+    const bool is3D = project_->datasetIs3D();
     anisotropyZSpin_->setVisible(is3D);
     anisotropyZLabel_->setVisible(is3D);
 

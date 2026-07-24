@@ -191,9 +191,7 @@ VariogramTabWidget::VariogramTabWidget(Project* project, QWidget* parent)
     connect(project_, &Project::declusterChanged, this,
             &VariogramTabWidget::handleUpstreamDataChanged);
 
-    const bool initialIs3D = project_->hasDataset() && project_->dataset()->is3D();
-    dipSpin_->setVisible(initialIs3D);
-    dipLabel_->setVisible(initialIs3D);
+    updateDipVisibility();
 }
 
 void VariogramTabWidget::addDirection() {
@@ -230,7 +228,11 @@ void VariogramTabWidget::handleUpstreamDataChanged() {
     model->setLags({});
     statusLabel_->setText("Data changed upstream -- click Compute to refresh the variogram.");
 
-    const bool is3D = project_->hasDataset() && project_->dataset()->is3D();
+    updateDipVisibility();
+}
+
+void VariogramTabWidget::updateDipVisibility() {
+    const bool is3D = project_->datasetIs3D();
     dipSpin_->setVisible(is3D);
     dipLabel_->setVisible(is3D);
 }
@@ -341,6 +343,17 @@ void VariogramTabWidget::updateChartAndTable() {
 }
 
 void VariogramTabWidget::refreshFromProject() {
+    // Explicit call rather than relying on Project::datasetChanged having
+    // already fired during the preceding loadFromFile(): that ordering is
+    // only guaranteed today by MainWindow::openProject calling
+    // loadFromFile() to completion before refreshFromProject() on each tab
+    // widget. Calling it directly here removes that fragile dependency,
+    // without also triggering handleUpstreamDataChanged()'s unrelated
+    // chart/table-clearing and "data changed upstream" status message,
+    // which would be wrong here -- this method is populating the widget
+    // FROM a freshly loaded project, not reacting to a stale-data event.
+    updateDipVisibility();
+
     if (!project_->hasVariogram()) {
         return;
     }

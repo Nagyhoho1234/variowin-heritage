@@ -318,11 +318,15 @@ bool Project::computeVariogram(const vw::variogram::ComputeParams& params) {
         return false;
     }
 
-    // 3D datasets are loadable (Task 2) before any 3D-aware direction-picker UI exists.
-    // computeExperimentalVariogram throws std::invalid_argument if a 3D dataset is queried
-    // with 2D-only (no dipDeg) directions -- which is exactly what today's Variogram tab
-    // always builds. Catch it here so this stays a clean "compute failed" return instead of
-    // an uncaught exception crashing the app; a real 3D-aware direction UI is future work.
+    // VariogramTabWidget::compute() already blocks a dimensionality mismatch up front (its
+    // pre-check compares each direction's dipDeg presence against dataset()->is3D() before
+    // ever calling computeVariogram), so in the normal GUI flow this catch should never fire.
+    // It stays as a defensive backstop for the project-RELOAD replay path: loadFromFile()
+    // calls computeVariogram directly, without going through that widget-side pre-check, so a
+    // hand-edited or otherwise malformed .vwproj file (e.g. 3D-dataset directions saved
+    // without dipDeg) could still reach computeExperimentalVariogram with a mismatch and
+    // trigger the std::invalid_argument it throws in that case. Catch it here so that stays a
+    // clean "compute failed" return instead of an uncaught exception crashing the app.
     try {
         variogram_ = vw::variogram::computeExperimentalVariogram(*dataset_, 0, params);
     } catch (const std::invalid_argument&) {

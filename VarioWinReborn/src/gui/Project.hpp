@@ -68,6 +68,11 @@ public:
     bool hasDataset() const { return dataset_.has_value(); }
     const vw::Dataset* dataset() const { return dataset_ ? &*dataset_ : nullptr; }
 
+    // Convenience: true only when a dataset is loaded AND it is 3D. Equivalent to
+    // hasDataset() && dataset()->is3D(), but avoids repeating that null-check pattern
+    // at every 3D-aware GUI call site.
+    bool datasetIs3D() const { return hasDataset() && dataset()->is3D(); }
+
     // Returns false without effect if hasDataset() is false. On success,
     // applies the resulting weights back onto the dataset (per the spec's
     // data-flow: declustering weights become part of the Dataset) and clears

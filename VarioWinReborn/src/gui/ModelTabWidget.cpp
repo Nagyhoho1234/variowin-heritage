@@ -198,7 +198,7 @@ void ModelTabWidget::addStructure() {
 
     auto* rangeVertSpin = new QDoubleSpinBox(structureTable_);
     rangeVertSpin->setRange(0.0001, 1e9);
-    rangeVertSpin->setValue(100.0); // matches minorRangeSpin's own default -- isotropic-vertical until adjusted
+    rangeVertSpin->setValue(rangeSpin->value()); // defaults to rangeMajor's current value -- isotropic-vertical until adjusted
     rangeVertSpin->setDecimals(4);
     structureTable_->setCellWidget(row, kColumnRangeVert, rangeVertSpin);
 
@@ -407,7 +407,7 @@ bool ModelTabWidget::runAutoFit() {
     statusLabel_->repaint(); // force a synchronous paint before the blocking fit below
     QApplication::setOverrideCursor(Qt::WaitCursor);
 
-    if (project_->hasDataset() && project_->dataset()->is3D()) {
+    if (project_->datasetIs3D()) {
         if (usableDirections < vw::model::kMinDirectionsForFit3D) {
             QApplication::restoreOverrideCursor();
             statusLabel_->setText(
@@ -700,6 +700,13 @@ bool ModelTabWidget::runCrossValidation() {
 }
 
 void ModelTabWidget::refreshFromProject() {
+    // Explicit call rather than relying on Project::datasetChanged having
+    // already fired during the preceding loadFromFile(): that ordering is
+    // only guaranteed today by MainWindow::openProject calling
+    // loadFromFile() to completion before refreshFromProject() on each tab
+    // widget. Calling it directly here removes that fragile dependency.
+    refreshDimensionality();
+
     if (!project_->hasModel()) {
         return;
     }
@@ -769,7 +776,7 @@ void ModelTabWidget::refreshFromProject() {
 }
 
 void ModelTabWidget::refreshDimensionality() {
-    const bool is3D = project_->hasDataset() && project_->dataset()->is3D();
+    const bool is3D = project_->datasetIs3D();
     structureTable_->setColumnHidden(kColumnRangeVert, !is3D);
     structureTable_->setColumnHidden(kColumnAng2, !is3D);
     structureTable_->setColumnHidden(kColumnAng3, !is3D);

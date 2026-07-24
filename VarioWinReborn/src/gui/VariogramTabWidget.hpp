@@ -34,6 +34,15 @@ public slots:
 private:
     void updateChartAndTable();
 
+    // Shows/hides dipSpin_/dipLabel_ based on project_->datasetIs3D(). Split
+    // out of handleUpstreamDataChanged() (which does more: it also clears
+    // the chart/table and sets a "data changed upstream" status message)
+    // so refreshFromProject() can get dip-visibility right without also
+    // triggering that unrelated status message -- refreshFromProject() is
+    // populating the widget FROM a freshly loaded project, not reacting to
+    // a stale-data event.
+    void updateDipVisibility();
+
     Project* project_;
     QDoubleSpinBox* lagSpacingSpin_;
     QSpinBox* numLagsSpin_;
