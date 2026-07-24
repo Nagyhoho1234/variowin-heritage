@@ -38,4 +38,15 @@ KrigingResult ordinaryKrigingEstimate(const std::vector<vw::DataPoint>& neighbor
                                        int variableIndex, double targetX, double targetY,
                                        const vw::VariogramModel& model);
 
+// PLACEHOLDER: no data-driven kriged grid/map exists anywhere in this app today (2D or 3D) --
+// ordinaryKrigingEstimate above is only ever called point-by-point, by leaveOneOutCrossValidate.
+// A "krig the dataset onto a regular grid" feature (dimension-agnostic
+// ordinaryKrigingEstimate3D + krigGrid/krigGrid3D driver + a new Grid3D type + a "Kriged Map"
+// panel in GridTabWidget) is designed in
+// docs/superpowers/specs/2026-07-24-kriged-grid-design.md, but implementation is intentionally
+// deferred here: the user is building this from a different angle (a from-scratch GSLIB port to
+// C++ using polymorphism) in a separate effort. Do not implement this function/feature from the
+// design spec above without checking with the user first -- it may be superseded by that other
+// port.
+
 } // namespace vw::model

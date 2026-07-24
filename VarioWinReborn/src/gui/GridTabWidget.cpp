@@ -97,6 +97,13 @@ GridTabWidget::GridTabWidget(Project* project, QWidget* parent)
     experimentalLayout->addWidget(experimentalGridView_);
     experimentalLayout->addWidget(exportExperimentalButton_);
 
+    // PLACEHOLDER: a fourth panel, "Kriged Map" (a genuine data-driven interpolated grid --
+    // currently missing from this app entirely, 2D or 3D), is designed in
+    // docs/superpowers/specs/2026-07-24-kriged-grid-design.md but intentionally not implemented
+    // here -- the user is building kriging from a different angle (a from-scratch GSLIB port to
+    // C++ using polymorphism) in a separate effort. Do not add this panel from the design spec
+    // without checking with the user first.
+
     auto* sideBySide = new QHBoxLayout;
     sideBySide->addWidget(loadedGroup);
     sideBySide->addWidget(modelGroup);
