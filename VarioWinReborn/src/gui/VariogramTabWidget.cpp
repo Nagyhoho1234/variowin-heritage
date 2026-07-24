@@ -131,6 +131,11 @@ VariogramTabWidget::VariogramTabWidget(Project* project, QWidget* parent)
     toleranceSpin_->setRange(0.1, 90.0);
     toleranceSpin_->setValue(22.5);
 
+    dipSpin_ = new QDoubleSpinBox(this);
+    dipSpin_->setObjectName("dipSpin");
+    dipSpin_->setRange(-90.0, 90.0);
+    dipSpin_->setValue(0.0);
+
     directionList_ = new QListWidget(this);
     directionList_->setObjectName("directionList");
 
@@ -145,6 +150,7 @@ VariogramTabWidget::VariogramTabWidget(Project* project, QWidget* parent)
 
     computeButton_ = new QPushButton("Compute", this);
     statusLabel_ = new QLabel(this);
+    statusLabel_->setObjectName("statusLabel");
 
     chart_ = new LineChartWidget(this);
     chart_->setObjectName("variogramChart");
@@ -158,6 +164,8 @@ VariogramTabWidget::VariogramTabWidget(Project* project, QWidget* parent)
     form->addRow("Number of lags:", numLagsSpin_);
     form->addRow("Direction (deg, 0=East, CCW+):", directionSpin_);
     form->addRow("Angular tolerance (deg):", toleranceSpin_);
+    dipLabel_ = new QLabel("Dip (deg, +up):", this);
+    form->addRow(dipLabel_, dipSpin_);
 
     auto* dirButtonsLayout = new QHBoxLayout;
     dirButtonsLayout->addWidget(addDirButton);
@@ -181,14 +189,32 @@ VariogramTabWidget::VariogramTabWidget(Project* project, QWidget* parent)
             &VariogramTabWidget::handleUpstreamDataChanged);
     connect(project_, &Project::declusterChanged, this,
             &VariogramTabWidget::handleUpstreamDataChanged);
+
+    const bool initialIs3D = project_->hasDataset() && project_->dataset()->is3D();
+    dipSpin_->setVisible(initialIs3D);
+    dipLabel_->setVisible(initialIs3D);
 }
 
 void VariogramTabWidget::addDirection() {
     const double dir = directionSpin_->value();
     const double tol = toleranceSpin_->value();
-    auto* item = new QListWidgetItem(QString("Direction %1 (\xC2\xB1%2\xC2\xB0)").arg(dir).arg(tol));
+    QVariant dipVariant;
+    // isVisibleTo(this), not isVisible(): dipSpin_'s on-screen visibility also
+    // depends on whether this widget itself is currently shown/on the active
+    // tab, which is irrelevant to the question "is dip applicable to the
+    // current dataset" that dipSpin_'s own setVisible() calls (in the
+    // constructor and handleUpstreamDataChanged()) already answer.
+    if (dipSpin_->isVisibleTo(this)) {
+        dipVariant = dipSpin_->value();
+    }
+
+    QString text = QString("Direction %1 (\xC2\xB1%2\xC2\xB0)").arg(dir).arg(tol);
+    if (dipVariant.isValid()) {
+        text += QString(", dip=%1\xC2\xB0").arg(dipVariant.toDouble());
+    }
+    auto* item = new QListWidgetItem(text);
     QVariantList data;
-    data << dir << tol;
+    data << dir << tol << dipVariant;
     item->setData(Qt::UserRole, data);
     directionList_->addItem(item);
 }
@@ -202,6 +228,10 @@ void VariogramTabWidget::handleUpstreamDataChanged() {
     auto* model = qobject_cast<LagTableModel*>(lagTableView_->model());
     model->setLags({});
     statusLabel_->setText("Data changed upstream -- click Compute to refresh the variogram.");
+
+    const bool is3D = project_->hasDataset() && project_->dataset()->is3D();
+    dipSpin_->setVisible(is3D);
+    dipLabel_->setVisible(is3D);
 }
 
 void VariogramTabWidget::compute() {
@@ -215,17 +245,43 @@ void VariogramTabWidget::compute() {
             const QVariantList data = item->data(Qt::UserRole).toList();
             const double dir = data.value(0).toDouble();
             const double tol = data.value(1).toDouble();
-            params.directions.push_back(vw::variogram::DirectionalParams{dir, tol});
+            vw::variogram::DirectionalParams dp{dir, tol};
+            const QVariant dipVariant = data.value(2);
+            if (dipVariant.isValid()) {
+                dp.dipDeg = dipVariant.toDouble();
+            }
+            params.directions.push_back(dp);
         }
     } else {
         // Fallback: no directions have been added to the list yet, so treat the
-        // pending direction/tolerance spin boxes as a single implicit direction.
+        // pending direction/tolerance/dip spin boxes as a single implicit direction.
         // This preserves the pre-multi-direction single-direction behavior.
-        params.directions = {vw::variogram::DirectionalParams{directionSpin_->value(),
-                                                                toleranceSpin_->value()}};
+        vw::variogram::DirectionalParams dp{directionSpin_->value(), toleranceSpin_->value()};
+        if (dipSpin_->isVisibleTo(this)) {
+            dp.dipDeg = dipSpin_->value();
+        }
+        params.directions = {dp};
     }
 
     auto* model = qobject_cast<LagTableModel*>(lagTableView_->model());
+
+    if (project_->hasDataset()) {
+        const bool datasetIs3D = project_->dataset()->is3D();
+        for (std::size_t i = 0; i < params.directions.size(); ++i) {
+            const bool dirHasDip = params.directions[i].dipDeg.has_value();
+            if (dirHasDip != datasetIs3D) {
+                statusLabel_->setText(
+                    QString("Compute failed: direction %1 %2, but the loaded dataset is %3 -- "
+                            "every direction must match the dataset's dimensionality.")
+                        .arg(i + 1)
+                        .arg(dirHasDip ? "has a dip set" : "has no dip set")
+                        .arg(datasetIs3D ? "3D" : "2D"));
+                chart_->setSeries({});
+                model->setLags({});
+                return;
+            }
+        }
+    }
 
     if (!project_->computeVariogram(params)) {
         statusLabel_->setText("Compute failed: no data loaded.");

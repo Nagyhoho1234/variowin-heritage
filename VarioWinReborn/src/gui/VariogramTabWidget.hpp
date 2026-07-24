@@ -39,6 +39,8 @@ private:
     QSpinBox* numLagsSpin_;
     QDoubleSpinBox* directionSpin_;
     QDoubleSpinBox* toleranceSpin_;
+    QDoubleSpinBox* dipSpin_;
+    QLabel* dipLabel_;
     QListWidget* directionList_;
     QComboBox* measureCombo_;
     QPushButton* computeButton_;

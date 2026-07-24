@@ -2,6 +2,7 @@
 #include <QtTest>
 #include <QComboBox>
 #include <QDoubleSpinBox>
+#include <QLabel>
 #include <QListWidget>
 #include <QSpinBox>
 #include <QTableView>
@@ -160,6 +161,74 @@ private slots:
 
         auto* table = widget.findChild<QTableView*>("lagTableView");
         QCOMPARE(table->model()->rowCount(), 5);
+    }
+
+    void dipSpinHiddenForDefaultProjectAndShownAfter3DLoad() {
+        Project project;
+        VariogramTabWidget widget(&project);
+        widget.show();
+        auto* dipSpin = widget.findChild<QDoubleSpinBox*>("dipSpin");
+        QVERIFY(dipSpin);
+        QVERIFY(!dipSpin->isVisible());
+
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5, 3));
+
+        QVERIFY(dipSpin->isVisible());
+    }
+
+    void addDirectionStoresNoDipFor2DDatasetAndRealDipFor3D() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5)); // 2D
+        VariogramTabWidget widget(&project);
+
+        widget.findChild<QDoubleSpinBox*>("directionSpin")->setValue(45.0);
+        widget.findChild<QDoubleSpinBox*>("toleranceSpin")->setValue(10.0);
+        widget.addDirection();
+
+        auto* list = widget.findChild<QListWidget*>("directionList");
+        QCOMPARE(list->count(), 1);
+        QVariantList data2D = list->item(0)->data(Qt::UserRole).toList();
+        QVERIFY(!data2D.value(2).isValid()); // no dip stored for a 2D dataset
+
+        Project project3D;
+        QVERIFY(project3D.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5, 3)); // 3D
+        VariogramTabWidget widget3D(&project3D);
+        widget3D.findChild<QDoubleSpinBox*>("directionSpin")->setValue(45.0);
+        widget3D.findChild<QDoubleSpinBox*>("toleranceSpin")->setValue(10.0);
+        widget3D.findChild<QDoubleSpinBox*>("dipSpin")->setValue(30.0);
+        widget3D.addDirection();
+
+        auto* list3D = widget3D.findChild<QListWidget*>("directionList");
+        QVariantList data3D = list3D->item(0)->data(Qt::UserRole).toList();
+        QVERIFY(data3D.value(2).isValid());
+        QCOMPARE(data3D.value(2).toDouble(), 30.0);
+    }
+
+    void computeReportsDimensionalityMismatchWithoutCallingComputeVariogram() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5, 3)); // 3D dataset
+        VariogramTabWidget widget(&project);
+        QSignalSpy spy(&project, &Project::variogramChanged);
+
+        // Add a direction while the dataset is 3D (so dipSpin_ is visible and
+        // dip gets stored), then defeat that by removing it, add another
+        // direction with dip explicitly zeroed via the raw list item so this
+        // test exercises the mismatch path deterministically rather than
+        // depending on a follow-up 2D-load-then-3D-load sequence to produce a
+        // stale 2D-style entry.
+        widget.findChild<QDoubleSpinBox*>("directionSpin")->setValue(0.0);
+        widget.findChild<QDoubleSpinBox*>("toleranceSpin")->setValue(22.5);
+        widget.addDirection(); // stores a real dip (dataset is 3D)
+        auto* list = widget.findChild<QListWidget*>("directionList");
+        QVariantList data = list->item(0)->data(Qt::UserRole).toList();
+        data[2] = QVariant(); // force this entry back to "no dip", simulating a mismatch
+        list->item(0)->setData(Qt::UserRole, data);
+
+        widget.compute();
+
+        QCOMPARE(spy.count(), 0); // computeVariogram (which emits variogramChanged) never ran
+        auto* statusLabel = widget.findChild<QLabel*>("statusLabel");
+        QVERIFY(statusLabel->text().contains("dip"));
     }
 };
 
