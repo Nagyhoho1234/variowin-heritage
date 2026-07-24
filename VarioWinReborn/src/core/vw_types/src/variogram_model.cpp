@@ -70,6 +70,52 @@ double evaluateStructureAnisotropic(const NestedStructure& s, double dx, double 
     return evaluateStructure(s, reducedH);
 }
 
+// 3D generalization of evaluateStructureAnisotropic above -- see this
+// plan's Task 4 math-derivation preamble for the full reconstruction of
+// GSLIB's setrot.f rotation matrix and an explicit flag that it needs
+// independent verification against a primary source.
+double evaluateStructureAnisotropic3D(const NestedStructure& s, double dx, double dy, double dz) {
+    if (s.type == ModelType::Power || s.rangeMinor <= 0.0 || s.rangeVert <= 0.0) {
+        return evaluateStructure(s, std::sqrt(dx * dx + dy * dy + dz * dz));
+    }
+
+    const double alpha = s.angleDeg * 3.14159265358979323846 / 180.0; // existing 2D convention
+    const double beta = -s.ang2 * 3.14159265358979323846 / 180.0;     // GSLIB dip, negated
+    const double theta = s.ang3 * 3.14159265358979323846 / 180.0;     // GSLIB rotation about major axis
+
+    const double cosa = std::cos(alpha), sina = std::sin(alpha);
+    const double cosb = std::cos(beta), sinb = std::sin(beta);
+    const double cost = std::cos(theta), sint = std::sin(theta);
+
+    // GSLIB setrot.f's 3x3 rotation matrix rows (major, minor, vertical
+    // axes) -- R is orthonormal (hand-verified during this plan's writing,
+    // see the math-derivation preamble); anisotropy (division by each
+    // structure's own range) is applied separately below, matching this
+    // file's existing 2D evaluateStructureAnisotropic pattern rather than
+    // folding it into R the way GSLIB's own rotmat does.
+    const double r11 = cosb * cosa;
+    const double r12 = cosb * sina;
+    const double r13 = -sinb;
+    const double r21 = -cost * sina + sint * sinb * cosa;
+    const double r22 = cost * cosa + sint * sinb * sina;
+    const double r23 = sint * cosb;
+    const double r31 = sint * sina + cost * sinb * cosa;
+    const double r32 = -sint * cosa + cost * sinb * sina;
+    const double r33 = cost * cosb;
+
+    const double dMajor = r11 * dx + r12 * dy + r13 * dz;
+    const double dMinor = r21 * dx + r22 * dy + r23 * dz;
+    const double dVert  = r31 * dx + r32 * dy + r33 * dz;
+
+    const double ratioMajor = dMajor / s.rangeMajor;
+    const double ratioMinor = dMinor / s.rangeMinor;
+    const double ratioVert  = dVert / s.rangeVert;
+    const double reducedH = s.rangeMajor *
+        std::sqrt(ratioMajor * ratioMajor + ratioMinor * ratioMinor + ratioVert * ratioVert);
+
+    return evaluateStructure(s, reducedH);
+}
+
 } // namespace
 
 void VariogramModel::addStructure(NestedStructure structure) {
@@ -94,6 +140,17 @@ double VariogramModel::evaluate(double dx, double dy) const {
     double total = nugget_;
     for (const auto& s : structures_) {
         total += evaluateStructureAnisotropic(s, dx, dy);
+    }
+    return total;
+}
+
+double VariogramModel::evaluate(double dx, double dy, double dz) const {
+    if (dx == 0.0 && dy == 0.0 && dz == 0.0) {
+        return 0.0;
+    }
+    double total = nugget_;
+    for (const auto& s : structures_) {
+        total += evaluateStructureAnisotropic3D(s, dx, dy, dz);
     }
     return total;
 }
