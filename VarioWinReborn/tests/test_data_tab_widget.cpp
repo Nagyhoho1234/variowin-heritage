@@ -621,6 +621,80 @@ private slots:
         QCOMPARE(project.dataTransform(), vw::transform::TransformKind::None);
         QCOMPARE(logShiftSpin->value(), 0.0);
     }
+
+    void anisotropyYFlowsIntoCellDeclusterParamsForBoth2DAnd3D() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        DataTabWidget widget(&project);
+        widget.findChild<QDoubleSpinBox*>("anisotropyYSpin")->setValue(2.5);
+
+        widget.runDeclustering();
+
+        QVERIFY(project.declusterMethod() == Project::DeclusterMethod::Cell);
+        QCOMPARE(project.lastCellDeclusterParams()->anisotropyY, 2.5);
+    }
+
+    void anisotropyZSpinHiddenForDefaultProjectAndShownAfter3DLoadAndFlowsIntoParams() {
+        Project project;
+        DataTabWidget widget(&project);
+        widget.show();
+        auto* zSpin = widget.findChild<QDoubleSpinBox*>("anisotropyZSpin");
+        QVERIFY(zSpin);
+        QVERIFY(!zSpin->isVisible());
+
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5, 3));
+        widget.refreshFromProject();
+        QVERIFY(zSpin->isVisible());
+
+        zSpin->setValue(3.5);
+        widget.runDeclustering();
+
+        QCOMPARE(project.lastCellDeclusterParams()->anisotropyZ, 3.5);
+    }
+
+    void polygonalDisabledAndResetToCellWhen3DDatasetLoadedWhilePolygonalSelected() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5)); // 2D first
+        DataTabWidget widget(&project);
+        widget.refreshFromProject();
+        auto* methodCombo = widget.findChild<QComboBox*>("declusterMethodCombo");
+        methodCombo->setCurrentIndex(1); // Polygonal
+        QCOMPARE(methodCombo->currentIndex(), 1);
+
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5, 3)); // reload as 3D
+        widget.refreshFromProject();
+
+        QCOMPARE(methodCombo->currentIndex(), 0); // reset to Cell
+        auto* declusterStatsLabel = widget.findChild<QLabel*>("declusterStatsLabel");
+        QVERIFY(declusterStatsLabel->text().contains("2D-only"));
+    }
+
+    // Proactive fix (found while implementing this task, same bug class as
+    // Task 3's VariogramTabWidget::refreshFromProject() gap): the existing
+    // decluster-params restore block in refreshFromProject() restored
+    // numCellSizes/minCellSize/maxCellSize/numOffsets from
+    // lastCellDeclusterParams() but not anisotropyY/anisotropyZ, so reloading
+    // a saved project via "Open Project..." would silently leave both
+    // anisotropy spin boxes at their construction default (1.0) instead of
+    // the project's actual saved values.
+    void refreshFromProjectRestoresAnisotropyYAndZFromCellDeclusterParams() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5, 3)); // 3D dataset
+        vw::geometry::CellDeclusterParams params;
+        params.numCellSizes = 3;
+        params.minCellSize = 50.0;
+        params.maxCellSize = 500.0;
+        params.numOffsets = 2;
+        params.anisotropyY = 2.5;
+        params.anisotropyZ = 4.5;
+        QVERIFY(project.declusterCell(params));
+
+        DataTabWidget widget(&project);
+        widget.refreshFromProject();
+
+        QCOMPARE(widget.findChild<QDoubleSpinBox*>("anisotropyYSpin")->value(), 2.5);
+        QCOMPARE(widget.findChild<QDoubleSpinBox*>("anisotropyZSpin")->value(), 4.5);
+    }
 };
 
 QTEST_MAIN(TestDataTabWidget)

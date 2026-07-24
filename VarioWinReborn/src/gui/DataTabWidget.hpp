@@ -58,6 +58,7 @@ private slots:
 
 private:
     void refreshTable();
+    void updateDimensionalityUI();
 
     // Shared post-load housekeeping for both openVectorFile()'s
     // single-field immediate-load path and confirmVectorLoad()'s
@@ -116,6 +117,9 @@ private:
     QSpinBox* numOffsetsSpin_;
     QPushButton* declusterButton_;
     QLabel* declusterStatsLabel_;
+    QDoubleSpinBox* anisotropyYSpin_;
+    QDoubleSpinBox* anisotropyZSpin_;
+    QLabel* anisotropyZLabel_;
 
     QComboBox* transformCombo_;
     QDoubleSpinBox* logShiftSpin_;

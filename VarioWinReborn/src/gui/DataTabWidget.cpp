@@ -11,6 +11,8 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QSpinBox>
+#include <QStandardItem>
+#include <QStandardItemModel>
 #include <QTableView>
 #include <QVBoxLayout>
 #include <numeric>
@@ -118,6 +120,18 @@ DataTabWidget::DataTabWidget(Project* project, QWidget* parent)
     numOffsetsSpin_->setRange(1, 20);
     numOffsetsSpin_->setValue(4);
 
+    anisotropyYSpin_ = new QDoubleSpinBox(this);
+    anisotropyYSpin_->setObjectName("anisotropyYSpin");
+    anisotropyYSpin_->setRange(0.01, 100.0);
+    anisotropyYSpin_->setValue(1.0);
+    anisotropyYSpin_->setDecimals(4);
+
+    anisotropyZSpin_ = new QDoubleSpinBox(this);
+    anisotropyZSpin_->setObjectName("anisotropyZSpin");
+    anisotropyZSpin_->setRange(0.01, 100.0);
+    anisotropyZSpin_->setValue(1.0);
+    anisotropyZSpin_->setDecimals(4);
+
     declusterButton_ = new QPushButton("Decluster", this);
     declusterStatsLabel_ = new QLabel(this);
     declusterStatsLabel_->setObjectName("declusterStatsLabel");
@@ -155,6 +169,9 @@ DataTabWidget::DataTabWidget(Project* project, QWidget* parent)
     declusterForm->addRow("Min cell size:", minCellSizeSpin_);
     declusterForm->addRow("Max cell size:", maxCellSizeSpin_);
     declusterForm->addRow("Origin offsets:", numOffsetsSpin_);
+    declusterForm->addRow("Y anisotropy:", anisotropyYSpin_);
+    anisotropyZLabel_ = new QLabel("Z anisotropy:", this);
+    declusterForm->addRow(anisotropyZLabel_, anisotropyZSpin_);
 
     auto* declusterGroup = new QGroupBox("Cell Declustering", this);
     auto* declusterLayout = new QVBoxLayout(declusterGroup);
@@ -201,6 +218,9 @@ DataTabWidget::DataTabWidget(Project* project, QWidget* parent)
     connect(applyTransformButton_, &QPushButton::clicked, this, &DataTabWidget::runTransform);
     connect(transformCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
             [this](int index) { logShiftSpin_->setEnabled(index == 1); });
+
+    anisotropyZSpin_->setVisible(false);
+    anisotropyZLabel_->setVisible(false);
 }
 
 void DataTabWidget::browseForFile() {
@@ -270,6 +290,7 @@ void DataTabWidget::confirmLoad() {
     // this load, even though the combo and Project's dataTransform() now
     // both say "None".
     updateTransformStatusLabel();
+    updateDimensionalityUI();
 }
 
 void DataTabWidget::browseAndLoadVectorFile() {
@@ -354,6 +375,7 @@ void DataTabWidget::loadVectorFieldAndRefresh(const QString& path, const QString
     // this load, even though the combo and Project's dataTransform() now
     // both say "None".
     updateTransformStatusLabel();
+    updateDimensionalityUI();
 }
 
 void DataTabWidget::runDeclustering() {
@@ -364,6 +386,8 @@ void DataTabWidget::runDeclustering() {
         params.minCellSize = minCellSizeSpin_->value();
         params.maxCellSize = maxCellSizeSpin_->value();
         params.numOffsets = numOffsetsSpin_->value();
+        params.anisotropyY = anisotropyYSpin_->value();
+        params.anisotropyZ = anisotropyZSpin_->value();
         ok = project_->declusterCell(params);
     } else {
         ok = project_->declusterPolygon();
@@ -529,6 +553,8 @@ void DataTabWidget::refreshFromProject() {
             minCellSizeSpin_->setValue(p->minCellSize);
             maxCellSizeSpin_->setValue(p->maxCellSize);
             numOffsetsSpin_->setValue(p->numOffsets);
+            anisotropyYSpin_->setValue(p->anisotropyY);
+            anisotropyZSpin_->setValue(p->anisotropyZ);
         }
     } else if (project_->declusterMethod() == Project::DeclusterMethod::Polygonal) {
         declusterMethodCombo_->setCurrentIndex(1);
@@ -545,11 +571,26 @@ void DataTabWidget::refreshFromProject() {
     updateTransformStatusLabel();
 
     refreshTable();
+    updateDimensionalityUI();
 }
 
 void DataTabWidget::refreshTable() {
     auto* model = qobject_cast<DatasetTableModel*>(tableView_->model());
     model->setDataset(project_->dataset());
+}
+
+void DataTabWidget::updateDimensionalityUI() {
+    const bool is3D = project_->hasDataset() && project_->dataset()->is3D();
+    anisotropyZSpin_->setVisible(is3D);
+    anisotropyZLabel_->setVisible(is3D);
+
+    auto* comboModel = qobject_cast<QStandardItemModel*>(declusterMethodCombo_->model());
+    QStandardItem* polygonalItem = comboModel->item(1); // "Polygonal"
+    polygonalItem->setEnabled(!is3D);
+    if (is3D && declusterMethodCombo_->currentIndex() == 1) {
+        declusterMethodCombo_->setCurrentIndex(0); // -> "Cell"
+        declusterStatsLabel_->setText("Polygonal declustering is 2D-only; switched to Cell.");
+    }
 }
 
 #include "DataTabWidget.moc"
