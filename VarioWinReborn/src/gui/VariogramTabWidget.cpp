@@ -165,6 +165,7 @@ VariogramTabWidget::VariogramTabWidget(Project* project, QWidget* parent)
     form->addRow("Direction (deg, 0=East, CCW+):", directionSpin_);
     form->addRow("Angular tolerance (deg):", toleranceSpin_);
     dipLabel_ = new QLabel("Dip (deg, +up):", this);
+    dipLabel_->setObjectName("dipLabel");
     form->addRow(dipLabel_, dipSpin_);
 
     auto* dirButtonsLayout = new QHBoxLayout;
@@ -351,6 +352,9 @@ void VariogramTabWidget::refreshFromProject() {
         for (const auto& d : params->directions) {
             directionSpin_->setValue(d.directionDeg);
             toleranceSpin_->setValue(d.angleToleranceDeg);
+            if (d.dipDeg.has_value()) {
+                dipSpin_->setValue(*d.dipDeg);
+            }
             addDirection();
         }
     }

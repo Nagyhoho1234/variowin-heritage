@@ -204,6 +204,27 @@ private slots:
         QCOMPARE(data3D.value(2).toDouble(), 30.0);
     }
 
+    void refreshFromProjectRestoresDipValuesForReplayedThreeDDirections() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5, 3)); // 3D
+        vw::variogram::ComputeParams vparams;
+        vparams.lagSpacing = 300.0;
+        vparams.numLags = 5;
+        vw::variogram::DirectionalParams dp{30.0, 15.0};
+        dp.dipDeg = 25.0;
+        vparams.directions = {dp};
+        QVERIFY(project.computeVariogram(vparams));
+
+        VariogramTabWidget widget(&project);
+        widget.refreshFromProject();
+
+        auto* list = widget.findChild<QListWidget*>("directionList");
+        QCOMPARE(list->count(), 1);
+        QVariantList data = list->item(0)->data(Qt::UserRole).toList();
+        QVERIFY(data.value(2).isValid());
+        QCOMPARE(data.value(2).toDouble(), 25.0);
+    }
+
     void computeReportsDimensionalityMismatchWithoutCallingComputeVariogram() {
         Project project;
         QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5, 3)); // 3D dataset
