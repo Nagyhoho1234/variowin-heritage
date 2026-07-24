@@ -1186,3 +1186,29 @@ bit-identical via full suite on both platforms, 29/29, same count and expected v
 ## Important item (setrot.f primary-source verification) since closed against the user's own
 ## gslib-reborn repo with an exact term-by-term match, and three non-blocking Suggestions since
 ## applied. VarioWinReborn 3D Support -- Phase 1 (Core Data Model & Math) is done.
+
+## Plan 20 (3D GUI Wiring, Phase 2) started.
+
+## Task 1: complete (commits df84478..fd405af, review clean)
+Added ModelTabWidget's 3 new 3D anisotropy columns (rangeVert/ang2/ang3), unconditionally present
+(8 total columns) but hidden via setColumnHidden whenever the loaded dataset is 2D or absent,
+shown for 3D -- wired into addStructure()/rebuildModel()/refreshFromProject() following the exact
+existing per-column pattern. isotropicOnlyCheckBox_ hidden for 3D datasets too (no 3D-fit
+equivalent exists). New private slot refreshDimensionality(), connected to Project::datasetChanged.
+A pre-existing test (addingAStructureCreatesAnisotropyColumns) hardcoded columnCount()==5, which is
+structurally incompatible with the brief's own unconditional-8-columns mandate; implementer updated
+that one assertion to 8 with an inline comment. Reviewer independently confirmed this is a genuine,
+unavoidable, brief-mandated consequence (not a regression or scope creep) by reading the brief's
+Step 3 directly, confirmed it's the ONLY pre-existing test/assertion touched (grepped all removed
+diff lines), and confirmed the test's original intent (verifying anisotropy-column creation) is
+preserved, just checking the correct new total. Reviewer also mutation-tested the hide/show logic
+itself (hardcoded is3D to false, rebuilt, watched ModelTabWidgetTest genuinely fail, then reverted
+and reverified clean) to prove the new visibility tests are non-vacuous. Independently rebuilt and
+reran on Windows (29/29; Linux not independently rereun this pass, judged low-risk since the change
+is platform-agnostic Qt widget code with no OS-specific paths, matching the implementer's own
+Linux 29/29 claim). No Critical or Important issues. One trivial Suggestion: the implementer's
+report undercounted test methods by one in its narrative (26 vs actual 27) -- cosmetic only, no
+code impact.
+
+## Plan 20 status: IN PROGRESS. Task 1/5 complete and closed. Proceeding to Task 2
+## (ModelTabWidget 3D auto-fit dispatch to autoFit3D).
