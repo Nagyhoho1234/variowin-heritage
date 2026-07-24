@@ -8,6 +8,7 @@
 #include <QJsonParseError>
 
 #include <algorithm>
+#include <stdexcept>
 
 #include "vw/geometry/polygon_declustering.hpp"
 #include "vw/io/gdal/vector_reader.hpp"
@@ -311,7 +312,16 @@ bool Project::computeVariogram(const vw::variogram::ComputeParams& params) {
         return false;
     }
 
-    variogram_ = vw::variogram::computeExperimentalVariogram(*dataset_, 0, params);
+    // 3D datasets are loadable (Task 2) before any 3D-aware direction-picker UI exists.
+    // computeExperimentalVariogram throws std::invalid_argument if a 3D dataset is queried
+    // with 2D-only (no dipDeg) directions -- which is exactly what today's Variogram tab
+    // always builds. Catch it here so this stays a clean "compute failed" return instead of
+    // an uncaught exception crashing the app; a real 3D-aware direction UI is future work.
+    try {
+        variogram_ = vw::variogram::computeExperimentalVariogram(*dataset_, 0, params);
+    } catch (const std::invalid_argument&) {
+        return false;
+    }
     lastComputeParams_ = params;
     emit variogramChanged();
     return true;

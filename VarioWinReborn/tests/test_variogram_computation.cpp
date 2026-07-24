@@ -3,6 +3,7 @@
 #include <cmath>
 #include <fstream>
 #include <sstream>
+#include <stdexcept>
 
 #include "vw/io/legacy/geoeas_reader.hpp"
 #include "vw/types/dataset.hpp"
@@ -227,6 +228,103 @@ private slots:
         QCOMPARE(result.directions()[0].lags[0].pairCount, std::size_t(0));
         QVERIFY(!std::isnan(result.directions()[0].lags[0].covarianceValue));
         QVERIFY(!std::isnan(result.directions()[0].lags[0].correlogramValue));
+    }
+
+    void verticalDirectionMatchesHandTracedExample() {
+        // A vertical (dip=90) search direction collapses the unit vector to
+        // exactly (0,0,1) regardless of azimuth (cos(90)=0 kills the
+        // horizontal component) -- isolates the z axis with zero trig
+        // rounding, the simplest possible genuine 3D case.
+        Dataset ds({"v"}, {
+            {0.0, 0.0, {10.0}, 1.0, 0.0},      // A
+            {0.0, 0.0, {13.0}, 1.0, 10.0},     // B, directly above A
+            {0.0, 0.0, {15.0}, 1.0, 20.0},     // C, directly above A (and B)
+            {100.0, 0.0, {1000.0}, 1.0, 0.0},  // D, far off-axis -- must be excluded
+        });
+        QVERIFY(ds.is3D());
+
+        ComputeParams params;
+        params.lagSpacing = 10.0;
+        params.numLags = 3;
+        DirectionalParams dir;
+        dir.directionDeg = 0.0; // irrelevant when dip=90 -- cos(90)=0 kills it
+        dir.dipDeg = 90.0;
+        dir.angleToleranceDeg = 22.5;
+        params.directions = {dir};
+
+        auto result = computeExperimentalVariogram(ds, 0, params);
+        QCOMPARE(result.directions()[0].dipDeg.value(), 90.0);
+
+        const auto& lags = result.directions()[0].lags;
+        QCOMPARE(lags[0].pairCount, std::size_t(0));
+        QCOMPARE(lags[1].pairCount, std::size_t(2)); // A-B, B-C, both h=10
+        QCOMPARE(lags[2].pairCount, std::size_t(1)); // A-C, h=20
+        QVERIFY(qAbs(lags[1].meanDistance - 10.0) < 1e-9);
+        QVERIFY(qAbs(lags[2].meanDistance - 20.0) < 1e-9);
+        // A-B: diff=-3 -> 9; B-C: diff=-2 -> 4; gamma=(9+4)/(2*2)=3.25
+        QVERIFY(qAbs(lags[1].variogramValue - 3.25) < 1e-9);
+        // A-C: diff=-5 -> 25; gamma=25/(2*1)=12.5
+        QVERIFY(qAbs(lags[2].variogramValue - 12.5) < 1e-9);
+    }
+
+    void nonTrivialDipAndAzimuthMatchesHandTracedExample() {
+        // A genuine (azimuth=0, dip=30) direction: ux=cos(30)=sqrt(3)/2,
+        // uy=0, uz=sin(30)=0.5. B and C are placed EXACTLY on this ray from
+        // A (at t=10 and t=20) using the exact surd values, so h works out
+        // to clean integers (10 and 20) despite the irrational unit-vector
+        // components. D sits 10 units along pure +Y, which this search
+        // direction's cosine tolerance (22.5deg, cos~=0.9239) must reject,
+        // since cosTheta(A,D)=0 exactly (uy=0 for this direction).
+        Dataset ds({"v"}, {
+            {0.0, 0.0, {100.0}, 1.0, 0.0},              // A
+            {8.6602540378, 0.0, {110.0}, 1.0, 5.0},     // B = A + 10*(ux,uy,uz)
+            {17.3205080757, 0.0, {118.0}, 1.0, 10.0},   // C = A + 20*(ux,uy,uz)
+            {0.0, 10.0, {999.0}, 1.0, 0.0},             // D, off-axis
+        });
+        QVERIFY(ds.is3D());
+
+        ComputeParams params;
+        params.lagSpacing = 10.0;
+        params.numLags = 3;
+        DirectionalParams dir;
+        dir.directionDeg = 0.0;
+        dir.dipDeg = 30.0;
+        dir.angleToleranceDeg = 22.5;
+        params.directions = {dir};
+
+        auto result = computeExperimentalVariogram(ds, 0, params);
+        const auto& lags = result.directions()[0].lags;
+
+        QCOMPARE(lags[0].pairCount, std::size_t(0));
+        QCOMPARE(lags[1].pairCount, std::size_t(2)); // A-B, B-C
+        QCOMPARE(lags[2].pairCount, std::size_t(1)); // A-C
+        QVERIFY(qAbs(lags[1].meanDistance - 10.0) < 1e-6);
+        QVERIFY(qAbs(lags[2].meanDistance - 20.0) < 1e-6);
+        // A-B: diff=-10 -> 100; B-C: diff=-8 -> 64; gamma=(100+64)/(2*2)=41.0
+        QVERIFY(qAbs(lags[1].variogramValue - 41.0) < 1e-6);
+        // A-C: diff=-18 -> 324; gamma=324/(2*1)=162.0
+        QVERIFY(qAbs(lags[2].variogramValue - 162.0) < 1e-6);
+    }
+
+    void throwsWhenDirectionHasDipButDatasetIs2D() {
+        Dataset ds({"v"}, {{0.0, 0.0, {1.0}, 1.0}, {10.0, 0.0, {2.0}, 1.0}}); // no z
+        ComputeParams params;
+        params.lagSpacing = 5.0;
+        params.numLags = 2;
+        DirectionalParams dir;
+        dir.directionDeg = 0.0;
+        dir.dipDeg = 10.0; // set, but dataset is 2D
+        params.directions = {dir};
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, computeExperimentalVariogram(ds, 0, params));
+    }
+
+    void throwsWhenDatasetIs3DButDirectionHasNoDip() {
+        Dataset ds({"v"}, {{0.0, 0.0, {1.0}, 1.0, 0.0}, {10.0, 0.0, {2.0}, 1.0, 5.0}}); // z set
+        ComputeParams params;
+        params.lagSpacing = 5.0;
+        params.numLags = 2;
+        params.directions = {DirectionalParams{0.0, 22.5}}; // dipDeg unset
+        QVERIFY_THROWS_EXCEPTION(std::invalid_argument, computeExperimentalVariogram(ds, 0, params));
     }
 };
 

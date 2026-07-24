@@ -48,6 +48,14 @@ private slots:
         QCOMPARE(bin.meanTail, 1.0);
         QCOMPARE(bin.madogramValue, 5.0);
     }
+
+    void directionCanCarryOptionalDipDeg() {
+        DirectionalVariogram dv;
+        QVERIFY(!dv.dipDeg.has_value()); // unset by default -- 2D direction, existing behavior
+        dv.dipDeg = 30.0;
+        QVERIFY(dv.dipDeg.has_value());
+        QCOMPARE(dv.dipDeg.value(), 30.0);
+    }
 };
 
 QTEST_APPLESS_MAIN(TestExperimentalVariogram)

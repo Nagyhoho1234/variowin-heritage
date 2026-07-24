@@ -2,6 +2,7 @@
 #pragma once
 
 #include <cstddef>
+#include <optional>
 #include <vector>
 
 namespace vw {
@@ -31,6 +32,14 @@ struct DirectionalVariogram {
     // Math convention: 0 = East (+X), increasing counterclockwise.
     double directionDeg = 0.0;
     std::vector<VariogramLagBin> lags;
+    // Unset (default) means this direction was computed against a 2D
+    // dataset (existing behavior). Set exactly when the
+    // vw::variogram::DirectionalParams that produced this had dipDeg set
+    // (see computeExperimentalVariogram's 3D path) -- the output-side twin
+    // of DirectionalParams::dipDeg, letting a consumer of an already-
+    // computed ExperimentalVariogram (e.g. Task 5's autoFit3D) recover
+    // which (azimuth,dip) pair produced each direction.
+    std::optional<double> dipDeg = std::nullopt;
 };
 
 class ExperimentalVariogram {

@@ -204,6 +204,35 @@ private slots:
         QCOMPARE(spy.count(), 1);
     }
 
+    // Regression test for the fable review finding on Task 3 of the 3D Core
+    // plan: a 3D dataset is loadable via Task 2's Z-column picker one task
+    // before any 3D-aware direction-picker UI exists. Today's Variogram tab
+    // always builds 2D-only DirectionalParams (no dipDeg set), so computing
+    // against a 3D dataset now throws std::invalid_argument deep inside
+    // computeExperimentalVariogram. Project::computeVariogram must catch
+    // that and fail cleanly (return false) instead of letting it propagate
+    // and crash the app. No try/catch of our own here -- an uncaught throw
+    // must fail this test via QtTest's own uncaught-exception handling.
+    void computeVariogramReturnsFalseInsteadOfThrowingFor3DDatasetWith2DOnlyDirections() {
+        Project project;
+        // GOSSAN.DAT columns: sample(0), easting(1), northing(2),
+        // elevation(3), length(4), gold(5), silver(6) -- elevation(3) as Z
+        // gives a genuine 3D dataset.
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5, 3));
+        QVERIFY(project.dataset()->is3D());
+
+        vw::variogram::ComputeParams params;
+        params.lagSpacing = 300.0;
+        params.numLags = 5;
+        // Exactly what today's VariogramTabWidget builds: no dipDeg set.
+        params.directions = {vw::variogram::DirectionalParams{0.0, 22.5}};
+
+        const bool ok = project.computeVariogram(params);
+
+        QVERIFY(!ok);
+        QVERIFY(!project.hasVariogram());
+    }
+
     void loadingNewDatasetInvalidatesDownstreamResults() {
         Project project;
         QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
