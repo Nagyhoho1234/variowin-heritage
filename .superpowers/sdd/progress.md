@@ -1084,3 +1084,26 @@ out of this task -- flagged forward for whichever task wires 3D cell declusterin
 
 ## Plan 19 status: IN PROGRESS. Task 6/7 complete and closed. Proceeding to Task 7
 ## (GSLIB export -- populate ang2/ang3/a_vert from real 3D model data instead of hardcoding them).
+
+## Task 7: complete (commits e26ae8f..eea268b, review clean)
+Implemented the plan's final task: formatVariogramModel (GSLIB parameter-file export) now reads
+NestedStructure::ang2/ang3/rangeVert directly instead of hardcoding ang2=0.0, ang3=0.0,
+a_vert=rangeMajor. Since Task 4's fields default to exactly those same values, this produces
+byte-for-byte identical output for any pre-3D-built structure -- proven, not merely claimed, by
+every pre-existing GslibExportTest case passing with its ORIGINAL expected substring assertions
+completely unchanged (reviewer confirmed zero deleted/modified lines in the test file's diff).
+Reviewer independently re-verified rather than trusting the report: diffed the actual export loop
+character-for-character against the brief's prescribed new block, read toGslibAzimuth's and
+formatNumber's actual implementations and hand-traced both new tests' expected output strings from
+scratch (confirming no off-by-one-space risk in the substring assertions), confirmed
+NestedStructure's field order/defaults make the 5-arg pre-3D aggregate-init regression-guard test
+mechanism genuinely work as claimed, confirmed scope-clean (only the two intended files touched,
+no Surfer .GRD export path touched), grepped the whole file for any remaining hardcoded 3D-related
+literal (none found -- Export section of the design spec is cleanly closed out), and independently
+rebuilt/reran the full suite on both Windows and Linux (29/29 both). No Critical or Important
+issues. One non-blocking Suggestion: multipleStructuresEachGetOwnLinePair could be extended to
+prove per-structure 3D-field independence in a multi-structure model explicitly (currently only
+guaranteed by simple per-iteration field read, verified by code inspection, not a dedicated test).
+
+## Plan 19 status: ALL 7 TASKS COMPLETE AND CLOSED. Proceeding to the final whole-branch review
+## on the most capable available model, per this codebase's established end-of-plan pattern.
