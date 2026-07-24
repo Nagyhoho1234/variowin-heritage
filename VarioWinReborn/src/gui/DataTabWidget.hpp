@@ -10,6 +10,7 @@ class QPushButton;
 class QTableView;
 class QSpinBox;
 class QDoubleSpinBox;
+class LineChartWidget;
 
 class DataTabWidget : public QWidget {
     Q_OBJECT
@@ -117,6 +118,7 @@ private:
     QSpinBox* numOffsetsSpin_;
     QPushButton* declusterButton_;
     QLabel* declusterStatsLabel_;
+    LineChartWidget* declusterCurveChart_;
     QDoubleSpinBox* anisotropyYSpin_;
     QDoubleSpinBox* anisotropyZSpin_;
     QLabel* anisotropyZLabel_;

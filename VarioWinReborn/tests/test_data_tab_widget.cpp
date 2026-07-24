@@ -8,6 +8,7 @@
 #include <QTableView>
 
 #include "DataTabWidget.hpp"
+#include "LineChartWidget.hpp"
 #include "Project.hpp"
 #include "vw/geometry/cell_declustering.hpp"
 #include "vw/transform/data_transform.hpp"
@@ -694,6 +695,40 @@ private slots:
 
         QCOMPARE(widget.findChild<QDoubleSpinBox*>("anisotropyYSpin")->value(), 2.5);
         QCOMPARE(widget.findChild<QDoubleSpinBox*>("anisotropyZSpin")->value(), 4.5);
+    }
+
+    void runDeclusteringPopulatesCurveChartWithNumCellSizesPlusOnePoints() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5));
+        DataTabWidget widget(&project);
+        widget.findChild<QSpinBox*>("numCellSizesSpin")->setValue(5);
+
+        widget.runDeclustering();
+
+        auto* chart = widget.findChild<LineChartWidget*>("declusterCurveChart");
+        QVERIFY(chart);
+        QCOMPARE(chart->series().size(), 1);
+        QCOMPARE(chart->series()[0].points.size(), 6); // numCellSizes(5) + 1 candidate sizes
+
+        // Cross-check against Project's own already-computed result, not a
+        // separately re-derived expectation: the chart must show exactly
+        // what declusterResult()->curve contains, point for point.
+        const auto& curve = project.declusterResult()->curve;
+        QCOMPARE(chart->series()[0].points.size(), static_cast<int>(curve.size()));
+        for (int i = 0; i < chart->series()[0].points.size(); ++i) {
+            QCOMPARE(chart->series()[0].points[i].x(), curve[static_cast<std::size_t>(i)].first);
+            QCOMPARE(chart->series()[0].points[i].y(), curve[static_cast<std::size_t>(i)].second);
+        }
+    }
+
+    void declusterCurveChartClearsOnFailedDecluster() {
+        Project project; // no dataset loaded
+        DataTabWidget widget(&project);
+
+        widget.runDeclustering();
+
+        auto* chart = widget.findChild<LineChartWidget*>("declusterCurveChart");
+        QVERIFY(chart->series().isEmpty());
     }
 };
 

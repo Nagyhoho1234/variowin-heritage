@@ -1,5 +1,6 @@
 // VarioWinReborn/src/gui/DataTabWidget.cpp
 #include "DataTabWidget.hpp"
+#include "LineChartWidget.hpp"
 #include "Project.hpp"
 
 #include <QAbstractTableModel>
@@ -136,6 +137,9 @@ DataTabWidget::DataTabWidget(Project* project, QWidget* parent)
     declusterStatsLabel_ = new QLabel(this);
     declusterStatsLabel_->setObjectName("declusterStatsLabel");
 
+    declusterCurveChart_ = new LineChartWidget(this);
+    declusterCurveChart_->setObjectName("declusterCurveChart");
+
     transformCombo_ = new QComboBox(this);
     transformCombo_->setObjectName("transformCombo");
     transformCombo_->addItems({"None", "Log", "Normal Score"});
@@ -178,6 +182,7 @@ DataTabWidget::DataTabWidget(Project* project, QWidget* parent)
     declusterLayout->addLayout(declusterForm);
     declusterLayout->addWidget(declusterButton_);
     declusterLayout->addWidget(declusterStatsLabel_);
+    declusterLayout->addWidget(declusterCurveChart_);
 
     auto* transformForm = new QFormLayout;
     transformForm->addRow("Transform:", transformCombo_);
@@ -406,6 +411,7 @@ void DataTabWidget::runDeclustering() {
     if (!ok) {
         declusterStatsLabel_->setText(
             "Decluster failed: no data loaded, or a computation error occurred.");
+        declusterCurveChart_->setSeries({});
         return;
     }
 
@@ -421,6 +427,21 @@ void DataTabWidget::runDeclustering() {
 
     declusterStatsLabel_->setText(
         QString("Naive mean: %1  Declustered mean: %2").arg(naiveMean).arg(weightedMean));
+
+    if (const auto* result = project_->declusterResult()) {
+        LineChartWidget::Series curveSeries;
+        curveSeries.name = "Declustered mean vs. cell size";
+        curveSeries.color = Qt::blue;
+        for (const auto& [cellSize, mean] : result->curve) {
+            curveSeries.points.push_back(QPointF(cellSize, mean));
+        }
+        declusterCurveChart_->setSeries({curveSeries});
+    } else {
+        // Polygonal declustering has no cell-size sweep -- declusterResult()
+        // returns nullptr for it (Project::declusterPolygon() resets
+        // declusterResult_), so the chart stays empty for that method.
+        declusterCurveChart_->setSeries({});
+    }
 
     refreshTable();
     // declusterCell/declusterPolygon silently reset dataTransform_ back to
