@@ -1054,3 +1054,33 @@ repeated pi literal predates this task.
 
 ## Plan 19 status: IN PROGRESS. Task 5/7 complete and closed. Proceeding to Task 6
 ## (3D cell declustering -- extends cell_declustering.cpp's 2D grid logic to a 3rd axis).
+
+## Task 6: complete (commits fbdf954..e0afe6b, review clean)
+Implemented cellWeightsForSize3D (Z-axis generalization of the existing GSLIB declus.f-style
+cellWeightsForSize) and CellDeclusterParams::anisotropyZ (default 1.0, only consulted when
+dataset.is3D()); declusterCell gained exactly one dispatch branch (dataset.is3D() ?
+cellWeightsForSize3D : cellWeightsForSize) with the surrounding candidate-cell-size search loop
+and sum-to-N weight normalization otherwise untouched. Per the brief's own documented deviation,
+used std::tuple<long long,long long,long long> as the 3-axis map key instead of extending the 2D
+version's 64-bit (icx,icy) bit-packing scheme, since a naive 3-way pack would only leave ~21 bits
+per axis with real overflow risk -- pre-approved in the brief as a deliberate, safer substitution
+that doesn't change the underlying weighting algorithm.
+Both cell_declustering.hpp and .cpp were replaced wholesale per the brief (not incrementally
+patched), so the reviewer specifically verified the "unchanged" 2D path really was byte-for-byte
+identical rather than trusting the whole-file-replacement framing: isolated cellWeightsForSize's
+function body from before/after and diffed it directly -- zero differences, including comments.
+Independently re-derived the hand-traced 3D test's expected weights (0.25/0.25/0.5) from scratch
+and confirmed the brief's arithmetic. Empirically proved the is3D() dispatch is load-bearing, not
+decorative: temporarily inverted the dispatch condition, rebuilt, and watched
+declusterCellStill2DPathUnchangedForA2DDataset actually crash (uncaught std::bad_optional_access
+from calling .z.value() on a 2D point's unset z), then cleanly reverted and reverified clean.
+Grepped all CellDeclusterParams call sites codebase-wide -- all use default-construction plus
+field assignment, none break from the new trailing anisotropyZ member. Independently rebuilt and
+reran the full suite on both Windows and Linux (29/29 both). No Critical or Important issues.
+Suggestions only (non-blocking): a small explanatory comment above the bestWeights.empty() guard
+was lost in the wholesale replacement (comment-only, guard logic and its test coverage unchanged);
+Project.cpp's cell-decluster JSON persistence doesn't yet round-trip anisotropyZ (correctly scoped
+out of this task -- flagged forward for whichever task wires 3D cell declustering into the GUI).
+
+## Plan 19 status: IN PROGRESS. Task 6/7 complete and closed. Proceeding to Task 7
+## (GSLIB export -- populate ang2/ang3/a_vert from real 3D model data instead of hardcoding them).
