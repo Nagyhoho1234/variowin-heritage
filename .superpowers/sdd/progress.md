@@ -968,3 +968,32 @@ GSLIB export)
 
 ## Plan 19 status: IN PROGRESS. Task 2/7 complete and closed. Proceeding to Task 3 (3D direction
 ## representation + experimental variogram computation).
+- Task 3: complete (commit cdd06b4, DirectionalParams::dipDeg + DirectionalVariogram::dipDeg
+  (input/output twin pair) + computeExperimentalVariogram3D as a genuinely separate function
+  from the 2D loop + Project::computeVariogram try/catch guard added per fable review). Review:
+  Spec byte-for-byte compliant. Reviewer independently re-derived TWO of the brief's hand-traced
+  3D geometry cases from raw coordinates (not trusting fable's earlier pass) -- vertical
+  direction (dip=90) and a non-trivial azimuth=0/dip=30 case including correctly excluding a
+  near-boundary pair (cosTheta~-0.894 < cosTolerance~0.924) not even mentioned in the test's own
+  comments -- both matched exactly. Confirmed the 2D loop is BYTE-FOR-BYTE unchanged via an
+  actual diff of the pre/post-Task-3 function bodies (zero difference, not just "functionally
+  equivalent"). Confirmed the is3D()!=dipDeg.has_value() XOR validation genuinely enforces BOTH
+  mismatch directions. For the Project::computeVariogram guard, went beyond reading the diff:
+  temporarily reverted the guard to its pre-fix (no try/catch) state, rebuilt, reran ProjectTest,
+  and watched it actually CRASH (uncaught std::invalid_argument, 0xe06d7363) before cleanly
+  reverting -- proving the regression test targets a real crash, not a hypothetical, exactly
+  matching this codebase's established mutation-testing rigor for exception-safety fixes.
+  Confirmed the guard's try/catch is narrowly scoped (only std::invalid_argument, won't swallow
+  unrelated exceptions) and placed before any Project state mutation. No Critical/Warning issues.
+  3 non-blocking Suggestions, all either brief-mandated or trivial: ~115-line near-duplicate
+  function body between the 2D and 3D loops (explicit brief requirement to guarantee the
+  byte-for-byte 2D non-regression, not an implementer choice); is3D() called once per direction
+  in the validation loop plus once in the dispatcher (each an O(n) rescan) rather than cached
+  once -- asymptotically dominated by the O(n^2) pair loop, brief-specified code as-is; one of
+  two hand-traced tests doesn't additionally assert the output-side dipDeg (already covered once
+  by the other test). Independently rebuilt and reran the full suite on both platforms (forcing
+  a genuine Linux recompile to defeat ninja's cache, not trusting a stale build): 29/29.
+
+## Plan 19 status: IN PROGRESS. Task 3/7 complete and closed. Proceeding to Task 4
+## (NestedStructure 3D fields + GSLIB setrot.f 3D rotation math -- the plan's highest-risk task,
+## already independently verified against real GSLIB during fable pre-implementation review).
