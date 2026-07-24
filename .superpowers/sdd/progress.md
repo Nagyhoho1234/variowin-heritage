@@ -997,3 +997,29 @@ GSLIB export)
 ## Plan 19 status: IN PROGRESS. Task 3/7 complete and closed. Proceeding to Task 4
 ## (NestedStructure 3D fields + GSLIB setrot.f 3D rotation math -- the plan's highest-risk task,
 ## already independently verified against real GSLIB during fable pre-implementation review).
+
+## Task 4: complete (commits ed6f66f..76f6427, review clean)
+Implemented NestedStructure's 3D anisotropy fields (rangeVert, ang2, ang3 -- all defaulting to
+exact 2D-reduction values) and the new evaluate(dx,dy,dz) overload implementing GSLIB's setrot.f
+3-angle rotation matrix construction (alpha=90-ang1, beta=-ang2, theta=ang3, full 3x3 matrix,
+quadrature combination of axis-normalized distances, reuse of the existing dimension-agnostic
+evaluateStructure(s,h) helper). This was the plan's highest-risk task; the rotation matrix had
+already been independently derived three times before implementation (plan author, fable
+reviewer, implementer) with all three agreeing byte-for-byte, and the hand-worked numeric example
+test (evaluate3DMatchesHandDerivedRotationExample) matched the asserted value (gamma~=3.728067 vs
+3.7281). Reviewer independently re-verified rather than trusting the report: diffed the actual
+file contents character-by-character against the brief's prescribed code (byte-for-byte match,
+no sign flips/swapped rows), reran the full suite on both Windows and Linux (29/29 both), grepped
+all ~53 NestedStructure{} call sites codebase-wide to confirm no positional-init breakage from
+the new trailing defaulted fields, hand-traced the zero-angle-reduction floating-point path to
+confirm the 1e-9 test tolerance is appropriately conservative (not a red flag) rather than
+loose, and confirmed the rangeVert<=0 degenerate-case guard mirrors the existing 2D pattern.
+No Critical or Important issues. Suggestions only (non-blocking): only one test point exercises
+ang2 and ang3 simultaneously nonzero against a concrete expected number (acceptable given the 3x
+independent derivation already performed); minor naming/doc-comment nits; the degree-to-radian
+literal duplication matches pre-existing 2D style, not a new problem. Informational, correctly
+scoped out of Task 4: Project.cpp JSON persistence does not yet read/write rangeVert/ang2/ang3 --
+confirmed this is Task 7's (export) concern, not a gap in Task 4.
+
+## Plan 19 status: IN PROGRESS. Task 4/7 complete and closed. Proceeding to Task 5
+## (fixed-angle 3D auto-fit -- autoFitUnivariate's 3D sibling, core-library-only, no GUI wiring).
