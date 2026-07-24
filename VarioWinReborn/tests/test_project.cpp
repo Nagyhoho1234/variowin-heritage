@@ -18,6 +18,196 @@
 class TestProject : public QObject {
     Q_OBJECT
 private slots:
+    void saveAndReloadRoundTripsThreeDModelFields() {
+        Project project;
+        vw::VariogramModel model;
+        vw::NestedStructure s{vw::ModelType::Spherical, 3.0, 100.0, 50.0, 20.0};
+        s.rangeVert = 65.0;
+        s.ang2 = 12.5;
+        s.ang3 = 40.0;
+        model.addStructure(s);
+        project.setModel(model);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath("session_3d_model.vwproj");
+        QVERIFY(project.saveToFile(path));
+
+        Project reloaded;
+        QVERIFY(reloaded.loadFromFile(path));
+        QVERIFY(reloaded.hasModel());
+        const auto& reloadedStructure = reloaded.model()->structures()[0];
+        QCOMPARE(reloadedStructure.rangeVert, 65.0);
+        QCOMPARE(reloadedStructure.ang2, 12.5);
+        QCOMPARE(reloadedStructure.ang3, 40.0);
+    }
+
+    void loadFromFileDefaultsThreeDModelFieldsWhenKeysAreAbsent() {
+        QJsonObject root;
+        root["formatVersion"] = 1;
+
+        QJsonObject structureObj;
+        structureObj["type"] = "spherical";
+        structureObj["sill"] = 3.0;
+        structureObj["rangeMajor"] = 100.0;
+        structureObj["rangeMinor"] = 50.0;
+        structureObj["angleDeg"] = 20.0;
+        // rangeVert/ang2/ang3 deliberately omitted -- simulates a pre-Phase-2 file.
+
+        QJsonObject modelObj;
+        modelObj["nugget"] = 0.5;
+        QJsonArray structures;
+        structures.append(structureObj);
+        modelObj["structures"] = structures;
+        root["model"] = modelObj;
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath("pre_phase2_model.vwproj");
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Text));
+        file.write(QJsonDocument(root).toJson());
+        file.close();
+
+        Project project;
+        QVERIFY(project.loadFromFile(path));
+        QVERIFY(project.hasModel());
+        const auto& structure = project.model()->structures()[0];
+        QCOMPARE(structure.rangeVert, 100.0); // defaults to rangeMajor, same as NestedStructure's own default
+        QCOMPARE(structure.ang2, 0.0);
+        QCOMPARE(structure.ang3, 0.0);
+    }
+
+    void saveAndReloadRoundTripsDirectionDipDeg() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5, 3));
+        vw::variogram::ComputeParams params;
+        params.lagSpacing = 50.0;
+        params.numLags = 5;
+        vw::variogram::DirectionalParams dp{0.0, 22.5};
+        dp.dipDeg = 15.0;
+        params.directions = {dp};
+        QVERIFY(project.computeVariogram(params));
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath("session_dip.vwproj");
+        QVERIFY(project.saveToFile(path));
+
+        Project reloaded;
+        QVERIFY(reloaded.loadFromFile(path));
+        QVERIFY(reloaded.lastComputeParams());
+        QVERIFY(reloaded.lastComputeParams()->directions[0].dipDeg.has_value());
+        QCOMPARE(reloaded.lastComputeParams()->directions[0].dipDeg.value(), 15.0);
+    }
+
+    void loadFromFileLeavesDipDegUnsetWhenKeyIsAbsent() {
+        QJsonObject dirObj;
+        dirObj["directionDeg"] = 45.0;
+        dirObj["angleToleranceDeg"] = 10.0;
+        // dipDeg deliberately omitted -- simulates a pre-Phase-2 file (or a
+        // genuinely 2D direction saved by this plan's own code).
+
+        QJsonObject variogramObj;
+        variogramObj["lagSpacing"] = 50.0;
+        variogramObj["lagTolerance"] = -1.0;
+        variogramObj["numLags"] = 5;
+        QJsonArray dirs;
+        dirs.append(dirObj);
+        variogramObj["directions"] = dirs;
+
+        QJsonObject datasetObj;
+        datasetObj["sourcePath"] = QString("fixtures/GOSSAN.DAT");
+        datasetObj["loader"] = "geoeas";
+        QJsonObject cols;
+        cols["x"] = 1;
+        cols["y"] = 2;
+        cols["value"] = 5;
+        datasetObj["geoEasColumns"] = cols;
+
+        QJsonObject root;
+        root["formatVersion"] = 1;
+        root["dataset"] = datasetObj;
+        root["variogram"] = variogramObj;
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath("pre_phase2_dip.vwproj");
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Text));
+        file.write(QJsonDocument(root).toJson());
+        file.close();
+
+        Project project;
+        QVERIFY(project.loadFromFile(path));
+        QVERIFY(project.lastComputeParams());
+        QVERIFY(!project.lastComputeParams()->directions[0].dipDeg.has_value());
+    }
+
+    void saveAndReloadRoundTripsAnisotropyZ() {
+        Project project;
+        QVERIFY(project.loadGeoEas("fixtures/GOSSAN.DAT", 1, 2, 5, 3));
+        vw::geometry::CellDeclusterParams params;
+        params.numCellSizes = 5;
+        params.minCellSize = 2.0;
+        params.maxCellSize = 8.0;
+        params.numOffsets = 2;
+        params.anisotropyZ = 4.0;
+        QVERIFY(project.declusterCell(params));
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath("session_anisoz.vwproj");
+        QVERIFY(project.saveToFile(path));
+
+        Project reloaded;
+        QVERIFY(reloaded.loadFromFile(path));
+        QVERIFY(reloaded.lastCellDeclusterParams());
+        QCOMPARE(reloaded.lastCellDeclusterParams()->anisotropyZ, 4.0);
+    }
+
+    void loadFromFileDefaultsAnisotropyZWhenKeyIsAbsent() {
+        QJsonObject cellObj;
+        cellObj["numCellSizes"] = 5;
+        cellObj["minCellSize"] = 2.0;
+        cellObj["maxCellSize"] = 8.0;
+        cellObj["numOffsets"] = 2;
+        cellObj["anisotropyY"] = 1.0;
+        cellObj["minimize"] = true;
+        // anisotropyZ deliberately omitted -- simulates a pre-Phase-2 file.
+
+        QJsonObject declusterObj;
+        declusterObj["method"] = "cell";
+        declusterObj["cellParams"] = cellObj;
+
+        QJsonObject datasetObj;
+        datasetObj["sourcePath"] = QString("fixtures/GOSSAN.DAT");
+        datasetObj["loader"] = "geoeas";
+        QJsonObject cols;
+        cols["x"] = 1;
+        cols["y"] = 2;
+        cols["value"] = 5;
+        datasetObj["geoEasColumns"] = cols;
+
+        QJsonObject root;
+        root["formatVersion"] = 1;
+        root["dataset"] = datasetObj;
+        root["decluster"] = declusterObj;
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath("pre_phase2_anisoz.vwproj");
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Text));
+        file.write(QJsonDocument(root).toJson());
+        file.close();
+
+        Project project;
+        QVERIFY(project.loadFromFile(path));
+        QVERIFY(project.lastCellDeclusterParams());
+        QCOMPARE(project.lastCellDeclusterParams()->anisotropyZ, 1.0);
+    }
+
     void startsEmpty() {
         Project project;
         QVERIFY(!project.hasDataset());

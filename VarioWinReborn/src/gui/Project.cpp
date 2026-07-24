@@ -38,9 +38,6 @@ bool modelTypeFromString(const QString& text, vw::ModelType* out) {
     return false;
 }
 
-// Does not persist rangeVert/ang2/ang3 (Phase 1 3D fields). Intentional: no
-// GUI path yet creates non-default values for them, so this stays lossless
-// until a future 3D-GUI-wiring plan extends persistence in lockstep.
 QJsonObject structureToJson(const vw::NestedStructure& s) {
     QJsonObject obj;
     obj["type"] = modelTypeToString(s.type);
@@ -48,16 +45,19 @@ QJsonObject structureToJson(const vw::NestedStructure& s) {
     obj["rangeMajor"] = s.rangeMajor;
     obj["rangeMinor"] = s.rangeMinor;
     obj["angleDeg"] = s.angleDeg;
+    obj["rangeVert"] = s.rangeVert;
+    obj["ang2"] = s.ang2;
+    obj["ang3"] = s.ang3;
     return obj;
 }
 
-// Does not persist dipDeg (Phase 1 3D field). Intentional: no GUI path yet
-// creates non-default values for it, so this stays lossless until a future
-// 3D-GUI-wiring plan extends persistence in lockstep.
 QJsonObject directionToJson(const vw::variogram::DirectionalParams& d) {
     QJsonObject obj;
     obj["directionDeg"] = d.directionDeg;
     obj["angleToleranceDeg"] = d.angleToleranceDeg;
+    if (d.dipDeg.has_value()) {
+        obj["dipDeg"] = d.dipDeg.value();
+    }
     return obj;
 }
 
@@ -428,9 +428,7 @@ bool Project::saveToFile(const QString& path, QString* errorMessage) const {
         cellObj["maxCellSize"] = p.maxCellSize;
         cellObj["numOffsets"] = p.numOffsets;
         cellObj["anisotropyY"] = p.anisotropyY;
-        // Does not persist anisotropyZ (Phase 1 3D field). Intentional: no GUI
-        // path yet creates a non-default value for it, so this stays lossless
-        // until a future 3D-GUI-wiring plan extends persistence in lockstep.
+        cellObj["anisotropyZ"] = p.anisotropyZ;
         cellObj["minimize"] = p.minimize;
         declusterObj["cellParams"] = cellObj;
     } else if (declusterMethod_ == DeclusterMethod::Polygonal) {
@@ -564,6 +562,7 @@ bool Project::loadFromFile(const QString& path, QString* errorMessage) {
             params.maxCellSize = cellObj.value("maxCellSize").toDouble(10.0);
             params.numOffsets = cellObj.value("numOffsets").toInt(4);
             params.anisotropyY = cellObj.value("anisotropyY").toDouble(1.0);
+            params.anisotropyZ = cellObj.value("anisotropyZ").toDouble(1.0);
             params.minimize = cellObj.value("minimize").toBool(true);
             bool ok = false;
             try {
@@ -631,8 +630,12 @@ bool Project::loadFromFile(const QString& path, QString* errorMessage) {
         const QJsonArray dirs = variogramObj.value("directions").toArray();
         for (const auto& v : dirs) {
             const QJsonObject d = v.toObject();
-            params.directions.push_back(vw::variogram::DirectionalParams{
-                d.value("directionDeg").toDouble(0.0), d.value("angleToleranceDeg").toDouble(22.5)});
+            vw::variogram::DirectionalParams dp{d.value("directionDeg").toDouble(0.0),
+                                                 d.value("angleToleranceDeg").toDouble(22.5)};
+            if (d.contains("dipDeg")) {
+                dp.dipDeg = d.value("dipDeg").toDouble();
+            }
+            params.directions.push_back(dp);
         }
         bool ok = false;
         try {
@@ -666,10 +669,16 @@ bool Project::loadFromFile(const QString& path, QString* errorMessage) {
                 }
                 return false;
             }
-            model.addStructure(vw::NestedStructure{type, s.value("sill").toDouble(0.0),
-                                                     s.value("rangeMajor").toDouble(0.0),
-                                                     s.value("rangeMinor").toDouble(0.0),
-                                                     s.value("angleDeg").toDouble(0.0)});
+            vw::NestedStructure structure;
+            structure.type = type;
+            structure.sill = s.value("sill").toDouble(0.0);
+            structure.rangeMajor = s.value("rangeMajor").toDouble(0.0);
+            structure.rangeMinor = s.value("rangeMinor").toDouble(0.0);
+            structure.angleDeg = s.value("angleDeg").toDouble(0.0);
+            structure.rangeVert = s.value("rangeVert").toDouble(structure.rangeMajor);
+            structure.ang2 = s.value("ang2").toDouble(0.0);
+            structure.ang3 = s.value("ang3").toDouble(0.0);
+            model.addStructure(structure);
         }
         setModel(model);
     }
