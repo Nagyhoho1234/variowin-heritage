@@ -1311,3 +1311,29 @@ still needs anisotropyZ added -- confirmed already present in Task 5's brief.
 ## Plan 20 status: IN PROGRESS. Task 4/5 complete and closed. Proceeding to Task 5
 ## (Project persistence: rangeVert/ang2/ang3, dipDeg, anisotropyZ round-trip through .vwproj) --
 ## the final task of this plan.
+
+## Task 5: complete (commits 7265758..22b8e9f, review clean)
+Made Project::saveToFile/loadFromFile round-trip the three 3D fields Tasks 1-4 made editable:
+NestedStructure::rangeVert/ang2/ang3, DirectionalParams::dipDeg (present-or-absent via
+QJsonObject::contains, never a stored 0.0), and CellDeclusterParams::anisotropyZ (mirroring the
+existing anisotropyY pattern exactly). Backward compatibility: rangeVert defaults to that same
+structure's just-read rangeMajor (self-referencing, matching NestedStructure's own C++ default),
+ang2/ang3 default to 0.0, anisotropyZ defaults to 1.0, dipDeg defaults to unset -- reproducing
+every pre-Phase-2 .vwproj file's original 2D behavior exactly.
+Implementer performed the requested check for additional JSON construction paths this task's brief
+might have missed (learning from Tasks 3/4's near-identical restoration-gap pattern) and confirmed
+exactly one read+write path per struct, all covered -- reviewer independently re-verified via grep
+across Project.cpp and all three GUI widget files, confirming the claim. Reviewer mutation-tested
+BOTH of this task's highest-risk properties directly: broke the dipDeg present/absent handling
+(switched to always-set with a 0.0 sentinel default) and watched ProjectTest fail, then separately
+broke rangeVert's self-referencing default (hardcoded to 0.0) and watched a different test fail;
+restored both and reverified clean each time. Confirmed the writer only sets obj["dipDeg"] when
+has_value() is true (never a placeholder 0.0), confirmed rangeMajor is assigned before rangeVert's
+default expression reads it. Independently rebuilt and reran on both Windows and Linux, 29/29 both.
+Did a whole-plan closure pass: grepped the entire src tree for "not persist"/"lossless until"
+phrasing -- zero real matches remain, confirming the plan's stated end-to-end persistence goal is
+genuinely achieved with no open gaps. No Critical, Important, or Suggestion issues.
+
+## Plan 20 status: ALL 5 TASKS COMPLETE AND CLOSED (one fix-and-re-review cycle on Task 3; two
+## proactively-prevented repeats of that same bug class on Tasks 4/5 by flagging it in advance at
+## dispatch time). Proceeding to the final whole-branch review on the most capable available model.
